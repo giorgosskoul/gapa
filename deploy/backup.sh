@@ -22,7 +22,9 @@ fi
 # 1. A consistent copy. SQLite's .backup is safe while the app is writing; a plain cp might catch it half-way.
 #    It runs as gapa, so root never opens the live database (and never leaves root-owned files next to it).
 rm -rf "$SNAP"
-mkdir -p -m 700 "$(dirname "$SNAP")"
+# The parent is root's, but gapa must be able to pass through it (711: enter, not list) to write the copy
+mkdir -p "$(dirname "$SNAP")"
+chmod 711 "$(dirname "$SNAP")"
 install -d -o gapa -g gapa -m 700 "$SNAP"
 trap 'rm -rf "$SNAP"' EXIT
 runuser -u gapa -- sqlite3 "$DATA/gapa.db" ".backup '$SNAP/gapa.db'"
