@@ -13,6 +13,7 @@
     ['/checkin', 'checkin', '✎', 'Check-in'],
     ['/usage', 'usage', '◔', 'Usage'],
     ['/digest', 'digest', '✦', 'AI digest'],
+    ['/gym', 'gym', '⚑', 'Gym'],
   ];
 
   function setTheme(v) {

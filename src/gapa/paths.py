@@ -1,9 +1,10 @@
 """Filesystem locations used by GAPA."""
 
+import os
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = PROJECT_ROOT / "data"
+DATA_DIR = Path(os.environ.get("GAPA_DATA_DIR") or PROJECT_ROOT / "data")  # override for tests / servers
 SETTINGS_FILE = DATA_DIR / "settings.json"
 DB_FILE = DATA_DIR / "gapa.db"
 DIARY_DIR = DATA_DIR / "diary"

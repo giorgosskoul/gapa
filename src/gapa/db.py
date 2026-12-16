@@ -78,6 +78,33 @@ CREATE TABLE IF NOT EXISTS fx_rates (
     date TEXT PRIMARY KEY,
     usd_to_eur REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS gyms (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS gym_exercises (  -- per gym, since machines differ between gyms
+    id INTEGER PRIMARY KEY,
+    gym_id INTEGER NOT NULL,
+    muscle TEXT NOT NULL,             -- chest, shoulders, triceps, back, biceps, legs, abs
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0  -- hidden from the page, history kept
+);
+CREATE TABLE IF NOT EXISTS gym_sessions (   -- one "Save session" of one exercise; never overwritten
+    id INTEGER PRIMARY KEY,
+    exercise_id INTEGER NOT NULL,
+    date TEXT NOT NULL,               -- ISO date
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS gym_sessions_ex ON gym_sessions (exercise_id, date);
+CREATE TABLE IF NOT EXISTS gym_sets (
+    session_id INTEGER NOT NULL,
+    idx INTEGER NOT NULL,             -- 1-based set number
+    kg REAL NOT NULL,
+    reps INTEGER,                     -- optional
+    PRIMARY KEY (session_id, idx)
+);
 CREATE TABLE IF NOT EXISTS kv (          -- small key/value state (last tick, snoozes, ...)
     key TEXT PRIMARY KEY,
     value TEXT

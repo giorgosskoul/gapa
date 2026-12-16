@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from gapa import appointments, ccusage, checkin, clock, db, digest, fx, llm, settings, today, usage
+from gapa import appointments, ccusage, checkin, clock, db, digest, fx, gym, llm, settings, today, usage
 from gapa.appointments import AppointmentIn
 from gapa.checkin import CheckinIn, DiaryIn
 
@@ -277,3 +277,166 @@ def digest_data(week_id: str | None = None) -> dict:
     weeks = digest.weeks()
     week = week_id or (weeks[0] if weeks else None)
     return {"digest": digest.get(week) if week else None, "weeks": weeks, "glossary": digest.full_glossary()}
+
+
+# ---------------- Gym tracker ----------------
+
+@app.get("/gym")
+def gym_page() -> FileResponse:
+    """
+    Gym tracker page.
+
+    :return: The gym HTML file
+    """
+    return FileResponse(STATIC / "gym.html")
+
+
+@app.get("/api/gym")
+def gym_list() -> dict:
+    """
+    All gyms (the first one is created on first use).
+
+    :return: Dictionary with the gym list
+    """
+    return {"gyms": gym.list_gyms()}
+
+
+@app.post("/api/gym/gyms")
+def gym_create(g: gym.NameIn) -> dict:
+    """
+    Add a gym.
+
+    :param g: Gym name
+    :return: The new gym
+    """
+    return gym.create_gym(g.name)
+
+
+@app.put("/api/gym/gyms/{gym_id}")
+def gym_rename(gym_id: int, g: gym.NameIn) -> dict:
+    """
+    Rename a gym.
+
+    :param gym_id: Gym id
+    :param g: New name
+    :return: Status dictionary
+    """
+    if not gym.rename_gym(gym_id, g.name):
+        raise HTTPException(404, "Gym not found")
+    return {"ok": True}
+
+
+@app.delete("/api/gym/gyms/{gym_id}")
+def gym_delete(gym_id: int) -> dict:
+    """
+    Delete a gym with its exercises and history.
+
+    :param gym_id: Gym id
+    :return: Status dictionary
+    """
+    if not gym.delete_gym(gym_id):
+        raise HTTPException(404, "Gym not found")
+    return {"ok": True}
+
+
+@app.post("/api/gym/gyms/{gym_id}/copy-from/{src_id}")
+def gym_copy(gym_id: int, src_id: int) -> dict:
+    """
+    Copy another gym's exercise list into this gym.
+
+    :param gym_id: Gym receiving the exercises
+    :param src_id: Gym to copy from
+    :return: Number of exercises added
+    """
+    return {"added": gym.copy_exercises(gym_id, src_id)}
+
+
+@app.get("/api/gym/gyms/{gym_id}")
+def gym_data(gym_id: int) -> dict:
+    """
+    Sections, exercises, latest values and hints for one gym.
+
+    :param gym_id: Gym id
+    :return: Gym page data
+    """
+    view = gym.gym_view(gym_id)
+    if view is None:
+        raise HTTPException(404, "Gym not found")
+    return view
+
+
+@app.post("/api/gym/exercises")
+def gym_exercise_add(e: gym.ExerciseIn) -> dict:
+    """
+    Add an exercise to a gym's muscle section.
+
+    :param e: Exercise data
+    :return: The new exercise
+    """
+    return gym.add_exercise(e)
+
+
+@app.put("/api/gym/exercises/{ex_id}")
+def gym_exercise_rename(ex_id: int, n: gym.NameIn) -> dict:
+    """
+    Rename an exercise.
+
+    :param ex_id: Exercise id
+    :param n: New name
+    :return: Status dictionary
+    """
+    if not gym.rename_exercise(ex_id, n.name):
+        raise HTTPException(404, "Exercise not found")
+    return {"ok": True}
+
+
+@app.delete("/api/gym/exercises/{ex_id}")
+def gym_exercise_remove(ex_id: int) -> dict:
+    """
+    Remove an exercise from the page (its history is kept).
+
+    :param ex_id: Exercise id
+    :return: Status dictionary
+    """
+    if not gym.archive_exercise(ex_id):
+        raise HTTPException(404, "Exercise not found")
+    return {"ok": True}
+
+
+@app.get("/api/gym/exercises/{ex_id}/sessions")
+def gym_history(ex_id: int) -> list[dict]:
+    """
+    Every saved session of an exercise.
+
+    :param ex_id: Exercise id
+    :return: Sessions, newest first
+    """
+    return gym.history(ex_id)
+
+
+@app.post("/api/gym/exercises/{ex_id}/sessions")
+def gym_save_session(ex_id: int, s: gym.SessionIn) -> dict:
+    """
+    Save a new dated session of an exercise.
+
+    :param ex_id: Exercise id
+    :param s: Sets and optional date
+    :return: The stored session
+    """
+    saved = gym.save_session(ex_id, s)
+    if saved is None:
+        raise HTTPException(404, "Exercise not found")
+    return saved
+
+
+@app.delete("/api/gym/sessions/{session_id}")
+def gym_delete_session(session_id: int) -> dict:
+    """
+    Delete one saved session.
+
+    :param session_id: Session id
+    :return: Status dictionary
+    """
+    if not gym.delete_session(session_id):
+        raise HTTPException(404, "Session not found")
+    return {"ok": True}

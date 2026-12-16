@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA Gym</title>
+<script src="/static/shell.js"></script>
+<link rel="stylesheet" href="/static/gapa.css">
+<style>
+  main { max-width: 980px; }
+  .gyms { display: flex; gap: 8px; align-items: center; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; }
+  .gyms button { white-space: nowrap; }
+  .gyms button.on { color: var(--accent-text); font-weight: 600; border: 0; background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
+  .gyms .add { color: var(--muted); border-style: dashed; }
+  .week { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+  .week .chip b { color: var(--text); font-weight: 600; }
+  .week .chip.stale { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+
+  details.muscle { background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
+  details.muscle > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 16px 18px; }
+  details.muscle > summary::-webkit-details-marker { display: none; }
+  summary h2 { margin: 0; font-size: 18px; flex: 1; letter-spacing: -.01em; }
+  summary .meta { font: 12px var(--mono); color: var(--muted); text-align: right; }
+  summary .meta.stale { color: var(--danger); }
+  summary .caret { color: var(--muted); transition: transform .15s; }
+  details[open] > summary .caret { transform: rotate(90deg); }
+  .body { padding: 0 14px 14px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+
+  .ex { border: 1px solid var(--border); border-radius: 14px; padding: 14px; background: var(--surface); display: grid; gap: 10px; align-content: start; }
+  .ex-head { display: flex; align-items: center; gap: 8px; }
+  .ex-head h3 { margin: 0; font-size: 16px; flex: 1; }
+  .icon { padding: 4px 9px; background: none; color: var(--muted); }
+  .last { font-size: 13px; color: var(--muted); }
+  .last b { color: var(--text); font-weight: 600; }
+  .up { color: var(--ok); } .down { color: var(--danger); }
+  .counter { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+  .counter output { font: 600 18px var(--mono); color: var(--text); min-width: 22px; text-align: center; }
+  .tap { min-width: 44px; min-height: 44px; padding: 0 10px; font: 600 15px var(--mono); touch-action: manipulation; }
+  .set { display: grid; grid-template-columns: 22px 54px minmax(64px, 1fr) 54px 64px; gap: 6px; align-items: center; }
+  .set .n { font: 12px var(--mono); color: var(--muted); }
+  .set input { text-align: center; font: 600 16px var(--mono); padding: 9px 4px; }
+  .set input.reps { font-weight: 400; }
+  .ex .save { width: 100%; min-height: 46px; }
+  .saved { color: var(--ok); font-size: 13px; text-align: center; }
+  .hist { border-top: 1px solid var(--border); padding-top: 10px; display: grid; gap: 6px; }
+  .hist svg { width: 100%; height: 70px; display: block; }
+  .hist svg text { font: 10px var(--mono); fill: var(--muted); }
+  .hrow { display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+  .hrow .d { font-family: var(--mono); color: var(--muted); min-width: 82px; }
+  .hrow .s { flex: 1; }
+  .hrow button { padding: 0 6px; background: none; border: 0; color: var(--muted); }
+  .hrow button:hover { color: var(--danger); }
+  .add-ex { display: flex; gap: 8px; grid-column: 1 / -1; }
+  .add-ex input { flex: 1; }
+  .empty { color: var(--muted); font-size: 14px; grid-column: 1 / -1; }
+  dialog form { padding: 20px; display: grid; gap: 12px; }
+  dialog h2 { margin: 0; font-size: 17px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions .danger { margin-right: auto; }
+  @media (max-width: 520px) {
+    .body { grid-template-columns: minmax(0, 1fr); padding: 0 8px 10px; }
+    .set { grid-template-columns: 18px 50px minmax(56px, 1fr) 50px 56px; gap: 5px; }
+  }
+</style>
+</head>
+<body data-page="gym">
+<div class="app">
+  <aside id="nav"></aside>
+<main>
+  <div class="page-title"><h1>Gym</h1><button id="gymMenu" type="button">⋯ Gym</button></div>
+  <div class="gyms" id="gyms"></div>
+  <div class="week" id="week"></div>
+  <div id="sections"></div>
+</main>
+</div>
+
+<dialog id="gymDlg">
+  <form method="dialog" id="gymForm">
+    <h2>Gym settings</h2>
+    <label>Name <input name="name" required maxlength="80" autocomplete="off"></label>
+    <label>Copy exercises from another gym
+      <select name="copyFrom"><option value="">—</option></select></label>
+    <div class="actions">
+      <button type="button" class="danger" id="gymDelete">Delete gym</button>
+      <button type="button" id="gymCancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ddmmyyyy = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
+const kgText = v => (Math.round(v * 100) / 100).toString();
+const STEP = 2.5;
+
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+};
+let gyms = [], gymId = store.get('gapa-gym-current', null), view = null;
+const drafts = store.get('gapa-gym-drafts', {});         // unsaved sets per exercise, survives reloads
+const open = store.get('gapa-gym-open', { chest: true }); // which sections are expanded
+const showHist = new Set();
+const justSaved = new Set();
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+function draftFor(ex) {
+  if (!drafts[ex.id]) {
+    const sets = ex.latest?.sets?.length ? ex.latest.sets : [{ kg: 0, reps: null }, { kg: 0, reps: null }, { kg: 0, reps: null }];
+    drafts[ex.id] = sets.map(s => ({ kg: s.kg, reps: s.reps }));
+  }
+  return drafts[ex.id];
+}
+const saveDrafts = () => store.set('gapa-gym-drafts', drafts);
+
+const setsText = sets => sets.map(s => kgText(s.kg) + (s.reps != null ? '×' + s.reps : '')).join(' · ');
+
+function lastLine(ex) {
+  if (!ex.latest) return 'No sessions yet';
+  const top = Math.max(...ex.latest.sets.map(s => s.kg));
+  let delta = '';
+  if (ex.delta_kg != null) {
+    const d = ex.delta_kg;
+    delta = d > 0 ? ` <span class="up">(+${kgText(d)})</span>` : d < 0 ? ` <span class="down">(${kgText(d)})</span>` : ' (=)';
+  }
+  return `last time: <b>${kgText(top)} kg</b>${delta} · ${ddmmyyyy(ex.latest.date)}`;
+}
+
+function spark(trend) {
+  const pts = trend.filter(t => t.kg != null);
+  if (pts.length < 2) return '';
+  const W = 280, H = 70, p = 14;
+  const ys = pts.map(t => t.kg), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+  const xy = pts.map((t, i) => [p + i * (W - 2 * p) / (pts.length - 1), H - p - (t.kg - lo) / span * (H - 2 * p)]);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Top weight per session">
+    <polyline points="${xy.map(q => q.join(',')).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    ${xy.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3" fill="var(--accent-2)"><title>${ddmmyyyy(pts[i].date)}: ${kgText(pts[i].kg)} kg</title></circle>`).join('')}
+    <text x="2" y="10">${kgText(hi)} kg</text><text x="2" y="${H - 2}">${kgText(lo)} kg</text></svg>`;
+}
+
+function exCard(ex) {
+  const d = draftFor(ex);
+  return `<div class="ex" data-ex="${ex.id}">
+    <div class="ex-head"><h3>${esc(ex.name)}</h3>
+      <button class="icon" data-act="hist" title="History">${showHist.has(ex.id) ? '▴' : '▾'} ${ex.sessions}</button>
+      <button class="icon" data-act="menu" title="Rename or remove">⋯</button></div>
+    <div class="last">${lastLine(ex)}</div>
+    <div class="counter">Sets <button class="tap" data-act="setsMinus" aria-label="Fewer sets">−</button>
+      <output>${d.length}</output><button class="tap" data-act="setsPlus" aria-label="More sets">+</button></div>
+    ${d.map((s, i) => `<div class="set" data-i="${i}"><span class="n">${i + 1}</span>
+      <button class="tap" data-act="kgMinus" aria-label="Minus ${STEP} kg">−${STEP}</button>
+      <input inputmode="decimal" data-f="kg" value="${kgText(s.kg)}" aria-label="Set ${i + 1} kg">
+      <button class="tap" data-act="kgPlus" aria-label="Plus ${STEP} kg">+${STEP}</button>
+      <input class="reps" inputmode="numeric" data-f="reps" value="${s.reps ?? ''}" placeholder="reps" aria-label="Set ${i + 1} reps"></div>`).join('')}
+    <button class="primary save" data-act="save">Save session</button>
+    ${justSaved.has(ex.id) ? '<div class="saved">Saved ✓</div>' : ''}
+    ${showHist.has(ex.id) ? `<div class="hist" data-hist="${ex.id}">${spark(ex.trend)}<div class="muted" style="font-size:13px">Loading…</div></div>` : ''}
+  </div>`;
+}
+
+function render() {
+  $('gyms').innerHTML = gyms.map(g => `<button data-gym="${g.id}" class="${g.id === gymId ? 'on' : ''}">${esc(g.name)}</button>`).join('')
+    + '<button class="add" id="addGym">+ add gym</button>';
+  if (!view) return;
+  $('week').innerHTML = view.muscles.map(m => `<span class="chip ${m.stale ? 'stale' : ''}" title="Sets this week (all gyms)">${m.label} <b>${m.week_sets}</b></span>`).join('');
+  $('sections').innerHTML = view.muscles.map(m => {
+    const meta = m.stale
+      ? (m.days_since == null ? 'never trained' : `not trained in ${m.days_since} days`)
+      : m.days_since == null ? '' : m.days_since === 0 ? 'trained today' : `${m.days_since}d ago`;
+    return `<details class="muscle" data-m="${m.key}" ${open[m.key] ? 'open' : ''}>
+      <summary><span class="caret">▸</span><h2>${m.label}</h2>
+        <span class="meta ${m.stale ? 'stale' : ''}">${m.exercises.length} exercise${m.exercises.length === 1 ? '' : 's'} · ${m.week_sets} sets this week${meta ? '<br>' + meta : ''}</span></summary>
+      <div class="body">
+        ${m.exercises.map(exCard).join('') || '<div class="empty">No exercises yet. Add the machines you use here.</div>'}
+        <form class="add-ex" data-m="${m.key}"><input name="name" placeholder="New ${m.label.toLowerCase()} exercise, e.g. ${m.key === 'chest' ? 'Chest Press' : 'Cable row'}" maxlength="80" autocomplete="off"><button>Add</button></form>
+      </div></details>`;
+  }).join('');
+  for (const id of showHist) loadHistory(id);
+}
+
+async function loadHistory(id) {
+  const box = document.querySelector(`[data-hist="${id}"]`);
+  if (!box) return;
+  const rows = await api('GET', `/api/gym/exercises/${id}/sessions`);
+  const list = box.querySelector('.muted');
+  if (list) list.outerHTML = rows.length ? rows.map(r => `<div class="hrow"><span class="d">${ddmmyyyy(r.date)}</span>
+      <span class="s mono">${setsText(r.sets)}</span><button data-del-session="${r.id}" title="Delete this entry">×</button></div>`).join('')
+    : '<div class="muted" style="font-size:13px">No history yet.</div>';
+}
+
+const exById = id => view.muscles.flatMap(m => m.exercises).find(e => e.id === id);
+
+async function loadGym() {
+  view = await api('GET', `/api/gym/gyms/${gymId}`);
+  render();
+}
+
+async function loadAll() {
+  gyms = (await api('GET', '/api/gym')).gyms;
+  if (!gyms.some(g => g.id === gymId)) gymId = gyms[0]?.id;
+  store.set('gapa-gym-current', gymId);
+  await loadGym();
+}
+
+// ---- events (delegated, so re-renders don't need re-binding) ----
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button');
+  if (!t) return;
+  if (t.dataset.gym) { gymId = +t.dataset.gym; store.set('gapa-gym-current', gymId); loadGym(); return; }
+  if (t.id === 'addGym') {
+    const name = prompt('Name of the new gym:');
+    if (name?.trim()) { const g = await api('POST', '/api/gym/gyms', { name }); gymId = g.id; loadAll(); }
+    return;
+  }
+  if (t.dataset.delSession) {
+    if (!confirm('Delete this history entry?')) return;
+    await api('DELETE', `/api/gym/sessions/${t.dataset.delSession}`);
+    loadGym();
+    return;
+  }
+  const card = t.closest('.ex');
+  if (!card || !t.dataset.act) return;
+  const id = +card.dataset.ex, ex = exById(id), d = draftFor(ex);
+  const i = +t.closest('.set')?.dataset.i;
+  switch (t.dataset.act) {
+    case 'setsMinus': if (d.length > 1) d.pop(); break;
+    case 'setsPlus': if (d.length < 20) d.push({ ...d[d.length - 1] }); break;
+    case 'kgMinus': d[i].kg = Math.max(0, d[i].kg - STEP); break;
+    case 'kgPlus': d[i].kg = d[i].kg + STEP; break;
+    case 'hist': showHist.has(id) ? showHist.delete(id) : showHist.add(id); break;
+    case 'menu': {
+      const name = prompt(`Rename "${ex.name}" (leave empty and press OK to remove it from this gym; its history is kept):`, ex.name);
+      if (name === null) return;
+      if (name.trim()) await api('PUT', `/api/gym/exercises/${id}`, { name });
+      else if (confirm(`Remove "${ex.name}"?`)) await api('DELETE', `/api/gym/exercises/${id}`);
+      return loadGym();
+    }
+    case 'save': {
+      t.disabled = true;
+      try {
+        await api('POST', `/api/gym/exercises/${id}/sessions`, { sets: d });
+        delete drafts[id]; saveDrafts();
+        justSaved.add(id); setTimeout(() => { justSaved.delete(id); render(); }, 2500);
+        return loadGym();
+      } catch (err) { alert('Could not save: ' + err.message); t.disabled = false; return; }
+    }
+  }
+  saveDrafts();
+  render();
+});
+
+document.addEventListener('input', e => {
+  const inp = e.target;
+  const card = inp.closest('.ex');
+  if (!card || !inp.dataset.f) return;
+  const d = draftFor(exById(+card.dataset.ex)), i = +inp.closest('.set').dataset.i;
+  const v = inp.value.replace(',', '.').trim();
+  if (inp.dataset.f === 'kg') { const n = parseFloat(v); if (!isNaN(n) && n >= 0) d[i].kg = n; }
+  else d[i].reps = v === '' ? null : Math.max(0, parseInt(v, 10) || 0);
+  saveDrafts();
+});
+
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('.add-ex');
+  if (!f) return;
+  e.preventDefault();
+  const name = f.name.value.trim();
+  if (!name) return;
+  await api('POST', '/api/gym/exercises', { gym_id: gymId, muscle: f.dataset.m, name });
+  open[f.dataset.m] = true; store.set('gapa-gym-open', open);
+  loadGym();
+});
+
+document.addEventListener('toggle', e => {
+  if (!e.target.matches?.('details.muscle')) return;
+  open[e.target.dataset.m] = e.target.open;
+  store.set('gapa-gym-open', open);
+}, true);
+
+// ---- gym settings dialog ----
+const gymDlg = $('gymDlg'), gymForm = $('gymForm');
+$('gymMenu').onclick = () => {
+  const g = gyms.find(x => x.id === gymId);
+  gymForm.name.value = g.name;
+  gymForm.copyFrom.innerHTML = '<option value="">—</option>' + gyms.filter(x => x.id !== gymId)
+    .map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('');
+  gymForm.copyFrom.disabled = gyms.length < 2;
+  gymDlg.showModal();
+};
+$('gymCancel').onclick = () => gymDlg.close();
+gymForm.onsubmit = async e => {
+  e.preventDefault();
+  await api('PUT', `/api/gym/gyms/${gymId}`, { name: gymForm.name.value });
+  if (gymForm.copyFrom.value) {
+    const r = await api('POST', `/api/gym/gyms/${gymId}/copy-from/${gymForm.copyFrom.value}`);
+    alert(`Copied ${r.added} exercise${r.added === 1 ? '' : 's'}.`);
+  }
+  gymDlg.close();
+  loadAll();
+};
+$('gymDelete').onclick = async () => {
+  if (gyms.length < 2) return alert('This is your only gym. Add another one before deleting it.');
+  const g = gyms.find(x => x.id === gymId);
+  if (prompt(`This deletes "${g.name}" with all its exercises and history. Type DELETE to confirm.`) !== 'DELETE') return;
+  await api('DELETE', `/api/gym/gyms/${gymId}`);
+  gymDlg.close();
+  loadAll();
+};
+
+loadAll();
+</script>
+</body>
+</html>
