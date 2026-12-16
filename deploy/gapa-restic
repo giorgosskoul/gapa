@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run restic on GAPA's backup repository (in Google Drive), with its password and rclone settings filled in.
+# Installed as /usr/local/bin/gapa-restic. Needs root, because the secrets in /etc/gapa-backup are root-only.
+# Examples:  sudo gapa-restic snapshots      sudo gapa-restic restore latest --target /root/restore-test
+set -eu
+export RESTIC_REPOSITORY=rclone:gdrive:gapa-backup
+export RESTIC_PASSWORD_FILE=/etc/gapa-backup/restic_password
+export RCLONE_CONFIG=/etc/gapa-backup/rclone.conf
+export RESTIC_CACHE_DIR=/var/cache/gapa-backup
+exec restic "$@"

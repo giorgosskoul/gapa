@@ -23,6 +23,8 @@ user's password**. The terminal shows nothing while you type it; that's normal.
 | Web app service | `gapa.service` | runs as `gapa`, always on |
 | Every-minute checks | `gapa-tick.timer` → `gapa-tick.service` | runs as `gapa` |
 | Hourly update from `main` | `gapa-update.timer` → `gapa-update.service` | runs as root (installs and restarts) |
+| Nightly encrypted backup | `gapa-backup.timer` → `gapa-backup.service` | runs as root (reads the backup secrets) |
+| Backup secrets: restic password, Google Drive token | `/etc/gapa-backup` | only root |
 | Phone alert when a job fails | `gapa-alert@.service` | runs as root (reads the ntfy topic) |
 
 The app runs as its own user, `gapa`, not as you and not as root. If it ever had a bug, the damage would stay inside
@@ -291,6 +293,144 @@ systemctl list-timers gapa-update.timer --no-pager   # NEXT shows when it runs
 Failure alerts come from `gapa-alert@.service`, which runs `deploy/alert.sh`. It posts to your ntfy topic with
 plain `curl`, so it still works if a bad update broke the app's Python libraries.
 
+## 14. Nightly encrypted backup to Google Drive
+
+Every night between 03:30 and 04:00, `deploy/backup.sh`:
+
+1. makes a consistent copy of the database with SQLite's `.backup` (safe while the app is writing) and checks it,
+   then adds `settings.json` and `diary/`,
+2. uploads it with **restic**, which encrypts everything on the server first, so Google only stores
+   random-looking files,
+3. keeps 7 daily, 4 weekly and 6 monthly snapshots and deletes older ones,
+4. checks that the backup repository is intact.
+
+If any step fails, your phone gets a "gapa-backup.service failed" alert.
+
+**rclone** carries the files to Google Drive. It uses Google's **`drive.file`** permission, which lets it see only
+the files rclone itself created. It can't see, read or change anything else in that Drive. The backups appear in
+the Drive as a folder called `gapa-backup`.
+
+You need two things to restore, and both belong in your **password manager**:
+
+- the **Google account** login,
+- the **restic password**. Without it the backup can't be decrypted by anyone, including you. A copy also lives on
+  the server for the nightly run, but if the server is gone, that copy is gone too.
+
+### 14a. Install restic and rclone [Server]
+
+```sh
+sudo apt install -y restic
+curl -fLO https://downloads.rclone.org/rclone-current-linux-amd64.deb
+sudo apt install -y ./rclone-current-linux-amd64.deb
+rm rclone-current-linux-amd64.deb
+restic version && rclone version | head -1
+```
+
+rclone comes from its own website because Ubuntu's copy is several years old.
+
+**[Mac]** rclone is also needed on the Mac, once, to log in to Google in a browser:
+
+```sh
+brew install rclone
+```
+
+### 14b. Connect rclone to Google Drive [Server, then Mac]
+
+**[Server]** create the folder for the backup secrets (only root can enter it), then start rclone's setup:
+
+```sh
+sudo install -d -m 700 /etc/gapa-backup
+sudo rclone config --config /etc/gapa-backup/rclone.conf
+```
+
+Answer its questions like this (the numbers in its lists can change between versions, so look for the words):
+
+| rclone asks | Answer |
+|---|---|
+| `n) New remote` | `n` |
+| `name>` | `gdrive` |
+| `Storage>` | `drive` |
+| `client_id>` / `client_secret>` | press Enter (empty) |
+| `scope>` | the one for **`drive.file`** ("Access to files created by rclone only") |
+| `service_account_file>` | press Enter |
+| `Edit advanced config?` | `n` |
+| `Use web browser to automatically authenticate rclone with remote?` | **`n`** (the server has no browser) |
+
+rclone then prints a line like `rclone authorize "drive" "eyJ..."`. **[Mac]** copy that whole line into a Mac
+Terminal and run it. A browser opens: log in with the Google account for the backups and click **Allow**. The Mac
+Terminal then prints a long token. **[Server]** paste the token at rclone's `config_token>` prompt. It's a
+password for that Drive, so paste it there and nowhere else. Then:
+
+| rclone asks | Answer |
+|---|---|
+| `Configure this as a Shared Drive?` | `n` |
+| `Keep this "gdrive" remote?` | `y` |
+| (back at the main menu) | `q` |
+
+Check it. rclone should see **nothing**, not even your existing folders, which shows the `drive.file` limit works:
+
+```sh
+sudo rclone lsd gdrive: --config /etc/gapa-backup/rclone.conf
+```
+
+### 14c. The restic password [Server]
+
+In your password manager, create an entry "GAPA restic backup" with a **generated** password (32+ characters).
+Then put the same password on the server, in a file only root can read:
+
+```sh
+sudo install -m 600 /dev/null /etc/gapa-backup/restic_password
+sudo nano /etc/gapa-backup/restic_password
+```
+
+Paste the password on one line, save (**Ctrl+O, Enter**) and quit (**Ctrl+X**).
+
+### 14d. Create the backup repository and run the first backup [Server]
+
+`gapa-restic` is restic with the repository, password and rclone settings filled in. `update.sh` installs it.
+
+```sh
+sudo gapa-restic init                       # "created restic repository … at rclone:gdrive:gapa-backup"
+sudo systemctl start gapa-backup            # the first backup; waits until it finishes
+sudo journalctl -u gapa-backup -n 20 --no-pager   # ends with "Backup done: …"
+sudo systemctl enable --now gapa-backup.timer
+systemctl list-timers gapa-backup.timer --no-pager
+```
+
+### 14e. Test a restore (do it now, then every few months) [Server]
+
+A backup you've never restored is only a hope. This restores the latest snapshot into a scratch folder and
+checks it. The running app isn't touched:
+
+```sh
+sudo gapa-restic snapshots                                     # one line per night
+sudo gapa-restic restore latest --target /root/restore-test
+sudo ls -lR /root/restore-test/var/lib/gapa-backup/snapshot    # gapa.db, settings.json, diary/
+sudo sqlite3 -readonly /root/restore-test/var/lib/gapa-backup/snapshot/gapa.db "PRAGMA integrity_check;"   # ok
+sudo rm -rf /root/restore-test
+```
+
+### If you ever need to restore for real [Server]
+
+Stop the app, put the restored files in place, give them back to `gapa`, and start it again:
+
+```sh
+sudo gapa-restic restore latest --target /root/restore
+sudo systemctl stop gapa-tick.timer gapa
+sudo cp -a /var/lib/gapa /root/gapa-before-restore        # keep what was there, just in case
+sudo cp -R /root/restore/var/lib/gapa-backup/snapshot/. /var/lib/gapa/
+sudo chown -R gapa:gapa /var/lib/gapa
+sudo systemctl start gapa gapa-tick.timer
+```
+
+To restore an older night, use its ID from `sudo gapa-restic snapshots` instead of `latest`.
+
+**If the server is gone:** on any computer with restic and rclone, run `rclone config` the same way as in 14b
+(scope `drive.file`, same Google account), then
+`restic -r rclone:gdrive:gapa-backup restore latest --target ./restore`. It asks for the restic password from
+your password manager. The new rclone sees the backups because they were created through rclone, and `drive.file`
+gives access to whatever rclone created.
+
 ## Updating GAPA by hand [Server]
 
 You don't need to wait for the timer:
@@ -318,7 +458,9 @@ It needs `sudo`: your own user can't read `/opt/gapa`.
 | `journalctl -u gapa -f` | Follow the app's log live (Ctrl+C to stop) |
 | `journalctl -u gapa-tick --since today` | Today's background checks |
 | `sudo journalctl -u gapa-update --since today` | Today's update checks |
-| `systemctl list-timers 'gapa-*' --no-pager` | When the next check and update run |
+| `systemctl list-timers 'gapa-*' --no-pager` | When the next check, update and backup run |
+| `sudo gapa-restic snapshots` | List the backups |
+| `sudo systemctl start gapa-backup` | Back up now |
 | `gapa credit` | Estimated API credit left |
 | `gapa digest` | Make this week's digest now |
 
@@ -333,4 +475,7 @@ It needs `sudo`: your own user can't read `/opt/gapa`.
 - **A "gapa-update.service failed" alert**: `sudo journalctl -u gapa-update -n 50 --no-pager` shows why. If
   `uv sync` failed, the app is still on the previous commit. Fix it in a new pull request, and the next hourly run
   picks it up.
+- **A "gapa-backup.service failed" alert**: `sudo journalctl -u gapa-backup -n 50 --no-pager`. Often Google
+  needs a new login (the token was revoked): run step 14b again. If restic says the repository is locked by a
+  run that crashed: `sudo gapa-restic unlock`.
 - **"No API key stored"**: `sudo ls -l /etc/gapa/anthropic_api_key` must show `-rw-r----- root gapa`.
