@@ -1,8 +1,11 @@
 # GAPA: notes for Claude
 
 GAPA is a personal assistant web app: FastAPI + SQLite + plain HTML/JS pages (no build step), plus an
-every-minute `gapa tick` for background jobs. It runs on a Linux VPS reached over Tailscale. It also runs on a Mac
-(launchd); that setup is older.
+every-minute `gapa tick` for background jobs. It runs on a Linux VPS reached only over Tailscale
+(`http://gapa:8765`), with the user's Mac and Android phone on the same Tailscale network. The phone gets ntfy
+notifications. The Mac no longer runs GAPA: its `data/` folder is an old snapshot, and its only job is
+`com.gapa.push`, which sends Claude Code usage to the server. The repo is **public**: no provider names, IPs or
+personal details in commits.
 
 Read before working:
 - `HOW_IT_WORKS.md`: architecture, every module, the database and migrations ("Changing the database").
@@ -45,8 +48,12 @@ Work on a branch, open a PR into `main`, and merge only when the user asks. The 
 
 ## The server
 
-- Code lives in `/opt/gapa/app` and is owned by the `gapa` user. The data is `/opt/gapa/app/data/gapa.db`.
-  Settings are in `/etc/gapa/gapa.env`.
+- Code lives in `/opt/gapa/app` and is owned by the `gapa` user. The data (database, settings, diary) is in
+  **`/var/lib/gapa`**, set by `GAPA_DATA_DIR`. Settings are in `/etc/gapa/gapa.env`, secrets one file each in
+  `/etc/gapa`.
+- Run CLI commands on the server through the wrapper **`gapa <command>`** (`/usr/local/bin/gapa`). It loads
+  the env and the data folder, then switches to the `gapa` user. Calling `/opt/gapa/app/.venv/bin/gapa` directly
+  skips that and makes a stray empty database in `/opt/gapa/app/data`.
 - The web app listens **only on the Tailscale IP, port 8765**, never on localhost. Check it with
   `curl -s http://$(tailscale ip -4):8765/...`.
 - Update: `sudo sh /opt/gapa/app/deploy/update.sh` (also runs every hour from `gapa-update.timer`). It backs up,
@@ -55,5 +62,5 @@ Work on a branch, open a PR into `main`, and merge only when the user asks. The 
 - If the new code is on disk (`sudo -u gapa git -C /opt/gapa/app log -1`) but the app still serves old pages, run
   `sudo systemctl restart gapa`. If the server is right but the browser isn't, the browser is showing a cached page:
   test with `?v=2` added to the address.
-- Check the database: `sudo -u gapa /opt/gapa/app/.venv/bin/gapa db-check`. Logs: `journalctl -u gapa`,
+- Check the database: `gapa db-check`. Logs: `journalctl -u gapa`,
   `journalctl -u gapa-update`.

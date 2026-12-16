@@ -1,16 +1,54 @@
-# GAPA — your personal assistant, on your own Mac
+# GAPA — your personal assistant, on your own private server
 
 [![CI](https://github.com/giorgosskoul/gapa/actions/workflows/ci.yml/badge.svg)](https://github.com/giorgosskoul/gapa/actions/workflows/ci.yml)
 
-GAPA is a small, private website that runs only on your laptop. Open it in the browser and it
-brings everyday things together in one place: your calendar, your gym log, your spending, a
-weekly look back at how you're doing, and a gentle way to keep up with AI. Like a good assistant,
-it also does things on its own: it reminds you before appointments, warns you about bus strikes
-in Athens, and has your weekly AI reading ready at the weekend.
+GAPA is a small, private website that runs on your own little server and is reachable only from your own
+devices: your laptop and your phone. Open it in the browser and it brings everyday things together in one
+place: your calendar, your gym log, your spending, a weekly look back at how you're doing, and a gentle way to
+keep up with AI. Like a good assistant, it also does things on its own: it reminds you before appointments,
+warns you about bus strikes in Athens, and has your weekly AI reading ready at the weekend.
 
-Your data stays on your computer. The only things that leave it are short, cheap questions to
-Claude (Anthropic's AI) for the news, paper and strike jobs, which come to roughly **€0.10–0.30 a
-month**.
+Your data stays on a server you rent and control, which nobody on the public internet can reach. The only things
+that leave it are short, cheap questions to Claude (Anthropic's AI) for the news, paper and strike jobs, which come
+to roughly **€0.10–0.30 a month**, and an encrypted nightly backup.
+
+## How it's set up
+
+```
+   📱 Phone (Android)            💻 Mac
+   browser + ntfy app            browser + Claude Code
+          │                            │  usage numbers every 5 min
+          └──────── Tailscale ─────────┘
+              (private network, only my devices)
+                         │
+              🖥️  GAPA server (small Linux VPS, Ubuntu)
+              web app · every-minute jobs · SQLite database
+                 │              │                 │
+     hourly: new code    nightly: encrypted     notifications
+     from GitHub main    backup → Google Drive  → phone (ntfy)
+```
+
+- **The server** is a small rented Linux machine that is always on, so GAPA works from the phone while the laptop is
+  closed. The web app, the every-minute background jobs and the database all live there. It's the only live copy
+  of the data.
+- **Private network, not the internet.** The server, the Mac and the phone are joined by
+  [Tailscale](https://tailscale.com). The app listens only on the server's Tailscale address. From the public internet
+  the firewall lets through only SSH, with key login only and no passwords. Any device on the Tailscale network opens
+  **http://gapa:8765**. To everyone else the page doesn't exist.
+- **The phone** gets notifications through the [ntfy](https://ntfy.sh) app: appointment reminders, the weekly
+  digest and check-in, bus strikes, API-key and credit warnings, and an alert if an update or a backup fails.
+- **The Mac** is used for development and for browsing GAPA like the phone. It no longer runs GAPA itself. One small
+  background job remains: every 5 minutes it sends the Claude Code usage numbers to the server (with a token kept
+  in the Keychain), so the Usage page includes them.
+- **Updates deploy themselves.** `main` only accepts pull requests that pass the checks below. Every hour the server
+  looks for a new commit on `main`. If there is one, it backs up the data, installs it and restarts, then checks
+  that the database structure matches the code. If installing fails, it puts the old version back and alerts the
+  phone.
+- **Nightly backup.** Between 03:30 and 04:00 the data is encrypted on the server ([restic](https://restic.net)) and
+  copied to Google Drive. The Drive access can only see the files it created itself. It keeps 7 daily, 4 weekly and
+  6 monthly copies and checks them every time.
+
+The full server setup, step by step: [deploy/DEPLOY.md](deploy/DEPLOY.md).
 
 ![The Home page, with demo data](docs/screenshots/home.png)
 
@@ -36,21 +74,26 @@ It has a dark "Midnight Neon" look and a light "Daylight" one, and works on a ph
 
 ## What it does on its own
 
-- **Reminders** before appointments. If the laptop was asleep, you get one combined reminder instead of a pile.
+- **Reminders** before appointments, on the phone. If a run was missed, you get one combined reminder instead of a pile.
 - **Bus strikes:** on Sunday to Thursday evenings it checks whether Athens buses are affected tomorrow and tells you either way.
-- **Weekend reading:** the AI digest and the week's papers are prepared when you first open the laptop at the weekend (on a server: Saturday at 10:00).
+- **Weekend reading:** the AI digest and the week's papers are ready on Saturday at 10:00 (on a Mac: when you first open the laptop at the weekend).
 - **Weekly check-in:** opens itself at the weekend; skip it or snooze it to Monday if you like.
 - **Housekeeping:** warns you before the AI key expires or the prepaid credit runs low.
 
 ## Privacy
 
-- Everything lives in one `data/` folder on your Mac, which is never committed to git.
-- The Claude API key is kept in the macOS Keychain, not in any file.
-- Nothing is hosted online. The site is only reachable from your own computer.
+- Everything lives in one data folder on the server, which only GAPA's own user can read. It is never committed to git.
+- The Claude API key, the ntfy topic and the push token are files on the server that only GAPA's user and root can
+  read. The backup password and Google Drive token are readable by root only.
+- Nothing is on the public internet. The site is only reachable from devices signed in to your Tailscale network.
+- Backups are encrypted before they leave the server, so Google only ever stores unreadable data.
 
 ## Getting started
 
-You need a Mac, [uv](https://docs.astral.sh/uv/) and a Claude API key.
+**On a server** (recommended: it works from the phone at any time): follow [deploy/DEPLOY.md](deploy/DEPLOY.md).
+
+**On a Mac only** (the original setup; works while the laptop is awake). You need a Mac,
+[uv](https://docs.astral.sh/uv/) and a Claude API key.
 
 ```bash
 uv sync                 # install
@@ -92,13 +135,9 @@ tests drive the real pages in Chrome; they are skipped on a computer without Chr
 The checks also run on `main` every Monday, to catch vulnerabilities published since the last
 push, and Dependabot opens a weekly pull request when a dependency or GitHub Action has an update.
 
-### Running it on a server
-
-GAPA can also run on a small Linux server reachable only through [Tailscale](https://tailscale.com), so it works
-from your phone while the laptop is closed. There, a systemd timer replaces launchd, the secrets are files only
-the app can read, and notifications go to your phone through [ntfy](https://ntfy.sh). The Mac keeps sending its
-Claude Code usage to the server. Every hour the server checks `main` and deploys any new commit, which only CI-passing
-pull requests can reach, and every night it makes an encrypted backup (restic) to Google Drive. Step by step: [deploy/DEPLOY.md](deploy/DEPLOY.md).
+**Changing the database:** the structure is versioned. Never edit `db.SCHEMA`; append a migration to
+`db.MIGRATIONS` instead, and every database (the server's included) upgrades itself on the next start. See
+"Changing the database" in [HOW_IT_WORKS.md](HOW_IT_WORKS.md).
 
 **More:** [HOW_IT_WORKS.md](HOW_IT_WORKS.md) explains the whole app, first simply and then in
 technical depth: the architecture, every background job, how papers are picked, what each part costs,
