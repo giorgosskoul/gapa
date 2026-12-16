@@ -118,8 +118,39 @@ cost is shown as "what this would have cost" and is not actually charged.
 - **Background work:** there are no long-running schedulers or threads. launchd starts
   `gapa tick` every 60 seconds, and each tick runs a list of independent tasks, each wrapped in its
   own error handler so one failure can't block the others.
-- **Storage:** a single SQLite file. Each connection creates any missing tables
-  (`CREATE TABLE IF NOT EXISTS`), so the schema grows without migrations.
+- **Storage:** a single SQLite file, with a version number (`PRAGMA user_version`). See "Changing the
+  database" below.
+
+### Changing the database
+
+`db.SCHEMA` is **frozen**: it's version 1, the structure every existing database already has
+(a copy lives in `tests/fixtures/schema_v1.sql`). Editing it would only change *new* databases. The
+server's database already exists, so it would never see the change, and the app would fail there with
+"no such column". To change the structure, **append a migration** to `db.MIGRATIONS`:
+
+```python
+def _v2_checkin_mood(conn: sqlite3.Connection) -> None:
+    """Weekly check-in: add a 1-5 mood score."""
+    conn.execute("ALTER TABLE weekly_checkin ADD COLUMN mood INTEGER")
+
+
+MIGRATIONS: list[Migration] = [_v2_checkin_mood]
+```
+
+The first time a process opens a database, it runs every migration that database hasn't had yet, in
+order, inside one transaction (all or nothing), and records the new version. Rules:
+
+- **Append only.** Never edit or remove a migration that has been merged: the server has already run it.
+- **Prefer additive changes**: new tables, and new columns that are nullable or have a `DEFAULT`. Older
+  code keeps working with them, so rolling the code back is safe.
+- **Never drop data in the same change that stops using it.** Stop using it first. Remove it in a later
+  migration, if ever.
+
+`tests/test_db.py` enforces this in CI. It fails if `SCHEMA` no longer matches the frozen copy, and it
+checks that an old database (with rows in every table) upgrades to exactly the structure a new database
+gets, without losing a row. `gapa db-check` compares a real database with what the code expects. On the
+server, `deploy/update.sh` makes a backup before installing new code and runs `gapa db-check` after the
+restart.
 
 ### Modules
 
@@ -344,6 +375,7 @@ uv run gapa bus [--date YYYY-MM-DD] [--quiet]   # run the bus check now
 uv run gapa digest [--quiet]                    # (re)generate this week's digest
 uv run gapa papers [--wait]                     # pick this week's papers and send the summary batch
 uv run gapa notify-test    # check notifications work
+uv run gapa db-check       # upgrade the database if needed and check its structure
 ```
 
 Logs are written to `data/logs/server.log` and `data/logs/tick.log`.

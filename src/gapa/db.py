@@ -1,6 +1,26 @@
-"""SQLite database: connection helper and schema."""
+"""
+SQLite database: connection helper, schema and migrations.
+
+How to change the database structure (read this before touching SCHEMA):
+
+- SCHEMA is frozen: it is version 1, the structure every existing database already has. Never edit it.
+- To change anything (a new table, a new column, an index, renaming, moving data), append a function to
+  MIGRATIONS. Each database runs every migration it hasn't run yet, once, in order, at the next connection,
+  and records how far it got in SQLite's `PRAGMA user_version`.
+- Prefer additive changes (new tables, new nullable columns or columns with a DEFAULT): older code keeps working
+  with them, so a rollback is safe. Never DROP data in the same change that stops using it.
+- tests/test_db.py fails if SCHEMA was edited instead, or if a migration loses rows.
+
+Example, appended to MIGRATIONS:
+
+    def _v2_checkin_mood(conn: sqlite3.Connection) -> None:
+        '''Weekly check-in: add a 1-5 mood score.'''
+        conn.execute("ALTER TABLE weekly_checkin ADD COLUMN mood INTEGER")
+"""
 
 import sqlite3
+import threading
+from collections.abc import Callable
 
 from gapa.paths import DB_FILE, ensure_dirs
 
@@ -202,14 +222,118 @@ def kv_set(key: str, value: str) -> None:
         )
 
 
+Migration = Callable[[sqlite3.Connection], None]
+
+# Migration i (0-based) upgrades the database from version i + 1 to version i + 2. Append only; never edit or remove.
+MIGRATIONS: list[Migration] = []
+
+SCHEMA_VERSION = 1 + len(MIGRATIONS)
+
+_migrated: set[str] = set()  # database files already brought up to date by this process
+_migrate_lock = threading.Lock()
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    """
+    Bring the database up to SCHEMA_VERSION: create the version-1 tables, then run the missing migrations.
+
+    Safe when several processes start at once (the web app and the every-minute tick): the migrations run inside
+    one write transaction, and the version is read again once the lock is held.
+
+    :param conn: Open connection
+    :return: The database's version afterwards
+    """
+    conn.executescript(SCHEMA)  # version 1; "IF NOT EXISTS" makes this a no-op on existing databases
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version >= SCHEMA_VERSION:
+        if version > SCHEMA_VERSION:
+            print(f"[gapa db] database is version {version}, newer than this code ({SCHEMA_VERSION}): was the code rolled back?")
+        return version
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        if version >= SCHEMA_VERSION:  # another process got there first while we waited for the lock
+            conn.rollback()
+            return version
+        version = max(version, 1)  # 0 = never versioned = version 1
+        for number in range(version, SCHEMA_VERSION):
+            MIGRATIONS[number - 1](conn)
+            print(f"[gapa db] migrated to version {number + 1}: {MIGRATIONS[number - 1].__doc__ or ''}".strip())
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return SCHEMA_VERSION
+
+
 def connect() -> sqlite3.Connection:
     """
-    Open the GAPA database, creating the schema if needed.
+    Open the GAPA database, creating or upgrading its structure the first time this process opens it.
 
     :return: SQLite connection with dict-like rows
     """
     ensure_dirs()
     conn = sqlite3.connect(DB_FILE)
     conn.row_factory = sqlite3.Row
-    conn.executescript(SCHEMA)
+    if str(DB_FILE) not in _migrated:
+        with _migrate_lock:
+            if str(DB_FILE) not in _migrated:
+                migrate(conn)
+                _migrated.add(str(DB_FILE))
     return conn
+
+
+def structure(conn: sqlite3.Connection) -> dict[str, list[tuple]]:
+    """
+    Describe a database's tables, columns and indexes, to compare two databases.
+
+    :param conn: Open connection
+    :return: {"table name": [(column name, type, not null, default, primary key), ...], "index:name": [...]}
+    """
+    out: dict[str, list[tuple]] = {}
+    for row in conn.execute("SELECT type, name, tbl_name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name"):
+        kind, name, table = row[0], row[1], row[2]
+        if kind == "table":
+            out[name] = [tuple(c)[1:] for c in conn.execute(f"PRAGMA table_info('{name}')")]
+        elif kind == "index":
+            out[f"index:{name}"] = [(table, *(c[2] for c in conn.execute(f"PRAGMA index_info('{name}')")))]
+    return out
+
+
+def expected_structure() -> dict[str, list[tuple]]:
+    """
+    The structure a fully up-to-date database should have: version 1 plus every migration, built in memory.
+
+    :return: Same shape as structure()
+    """
+    mem = sqlite3.connect(":memory:")
+    try:
+        migrate(mem)
+        return structure(mem)
+    finally:
+        mem.close()
+
+
+def check() -> list[str]:
+    """
+    Compare the real database with expected_structure().
+
+    :return: Human-readable differences; empty when the database matches the code
+    """
+    with connect() as conn:
+        version = conn.execute("PRAGMA user_version").fetchone()[0]
+        actual = structure(conn)
+    expected = expected_structure()
+    problems = [f"database is version {version}, the code expects {SCHEMA_VERSION}"] if version != SCHEMA_VERSION else []
+    for name, cols in expected.items():
+        if name not in actual:
+            problems.append(f"missing {name}")
+            continue
+        have = {c[0]: c for c in actual[name]}
+        for col in cols:
+            if col[0] not in have:
+                problems.append(f"{name}: missing column {col[0]}")
+            elif have[col[0]] != col:
+                problems.append(f"{name}.{col[0]}: is {have[col[0]][1:]}, the code expects {col[1:]}")
+    return problems

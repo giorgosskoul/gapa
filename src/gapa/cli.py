@@ -204,6 +204,24 @@ def cmd_uninstall(_: argparse.Namespace) -> None:
     agents.uninstall()
 
 
+def cmd_db_check(_: argparse.Namespace) -> None:
+    """
+    Upgrade the database if needed, then check its structure matches what the code expects.
+
+    :param _: Parsed CLI arguments (unused)
+    :return: None (exits with status 1 if the structure differs)
+    """
+    from gapa import db
+
+    problems = db.check()
+    if problems:
+        print("Database structure does NOT match the code:")
+        for p in problems:
+            print(f"  - {p}")
+        raise SystemExit(1)
+    print(f"Database structure OK (version {db.SCHEMA_VERSION}): {db.DB_FILE}")
+
+
 def cmd_notify_test(_: argparse.Namespace) -> None:
     """
     Send a test notification that opens GAPA when clicked.
@@ -306,6 +324,7 @@ def main() -> None:
     pu.add_argument("--force", action="store_true", help="Send every log again")
     pu.set_defaults(func=cmd_push_usage)
     sub.add_parser("uninstall", help="Remove launchd agents").set_defaults(func=cmd_uninstall)
+    sub.add_parser("db-check", help="Upgrade the database if needed and check its structure").set_defaults(func=cmd_db_check)
     sub.add_parser("notify-test", help="Send a test notification").set_defaults(func=cmd_notify_test)
     top = sub.add_parser("topup", help="Record added API credit (in euros)")
     top.add_argument("euros", type=float)

@@ -6,8 +6,10 @@
 # Add --force to reinstall and restart even when there is no new commit.
 #
 # It needs root: it installs the systemd units and the `gapa` command, and restarts the services.
-# Git and uv run as the `gapa` user, who owns the code. If installing the libraries fails, the code is put back
-# to the commit that was running, nothing is restarted, and that commit is skipped until a newer one arrives.
+# Git and uv run as the `gapa` user, who owns the code. Before any new code arrives it makes a backup (if backups
+# are set up) and pauses the every-minute tick, so half-installed code never runs and never touches the data.
+# If installing the libraries fails, the code is put back to the commit that was running, nothing is restarted,
+# and that commit is skipped until a newer one arrives. After the restart it checks the database structure.
 set -eu
 
 APP=/opt/gapa/app
@@ -41,6 +43,22 @@ fi
 
 echo "Updating from $(short "$old")"
 echo "           to $(short "$new")"
+
+# Pause the every-minute tick until the new code is fully installed (restarted at the end, whatever happens)
+systemctl stop gapa-tick.timer
+trap 'systemctl start gapa-tick.timer' EXIT
+
+# A backup of the data just before new code (which may upgrade the database) arrives. No backup, no update.
+if [ -s /etc/gapa-backup/restic_password ]; then
+    echo "Backing up the data before updating..."
+    if ! sh "$APP/deploy/backup.sh" pre-update; then
+        echo "The pre-update backup failed: NOT updating. Fix the backup first (journalctl -u gapa-update)." >&2
+        exit 1
+    fi
+else
+    echo "Backups are not set up (DEPLOY.md step 14): updating without a backup."
+fi
+
 as_gapa git -C "$APP" pull --ff-only --quiet
 
 if ! as_gapa sh -c "cd $APP && /usr/local/bin/uv sync --locked --no-dev"; then
@@ -60,6 +78,11 @@ systemctl restart gapa
 sleep 5
 if ! systemctl is-active --quiet gapa; then
     echo "GAPA did not start after the update. Look at: journalctl -u gapa -n 50" >&2
+    exit 1
+fi
+# Upgrade the database if the new code has migrations, and check its structure matches the code
+if ! runuser -u gapa -- /usr/local/bin/gapa db-check; then
+    echo "The database doesn't match the new code. The pre-update backup has the data as it was." >&2
     exit 1
 fi
 echo "GAPA is running: $(short HEAD)"

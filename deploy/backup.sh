@@ -3,6 +3,8 @@
 #
 # Runs every night from gapa-backup.timer. By hand:  sudo systemctl start gapa-backup
 #   (or, to watch it in the terminal:                 sudo sh /opt/gapa/app/deploy/backup.sh)
+# update.sh also runs it, as `backup.sh pre-update`, just before installing new code.
+# The optional argument is the snapshot's tag (default: nightly).
 #
 # restic encrypts everything on the server before it leaves, so Google only ever sees random-looking files.
 # rclone uses Google's `drive.file` scope: it can only see the files it created, never the rest of the Drive.
@@ -14,8 +16,17 @@ SNAP=/var/lib/gapa-backup/snapshot # a consistent copy of the data, made just be
 # restic with the repository, password and rclone settings filled in (deploy/gapa-restic)
 restic() { sh "$(dirname "$0")/gapa-restic" "$@"; }
 
+TAG=${1:-nightly}
+
 if [ "$(id -u)" != 0 ]; then
     echo "Run me as root: sudo sh /opt/gapa/app/deploy/backup.sh" >&2
+    exit 1
+fi
+
+# One backup at a time (the nightly one and a pre-update one could meet): wait up to 30 minutes for the other
+exec 9>/run/gapa-backup.lock
+if ! flock -w 1800 9; then
+    echo "Another backup has been running for 30 minutes: giving up." >&2
     exit 1
 fi
 
@@ -37,10 +48,11 @@ fi
 [ -d "$DATA/diary" ] && cp -Rp "$DATA/diary" "$SNAP/"
 
 # 2. Upload it as a new snapshot (only the changed parts are sent)
-restic backup --host gapa --tag nightly "$SNAP"
+restic backup --host gapa --tag "$TAG" "$SNAP"
 
-# 3. Keep 7 daily, 4 weekly and 6 monthly snapshots, and delete the rest
-restic forget --host gapa --tag nightly --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
+# 3. Keep 7 daily, 4 weekly and 6 monthly snapshots (nightly and pre-update together: the last one of each day
+#    counts), and delete the rest
+restic forget --host gapa --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune
 
 # 4. Check the repository's structure is intact (fast: reads only the index, not every file)
 restic check
