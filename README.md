@@ -97,7 +97,8 @@ push, and Dependabot opens a weekly pull request when a dependency or GitHub Act
 GAPA can also run on a small Linux server reachable only through [Tailscale](https://tailscale.com), so it works
 from your phone while the laptop is closed. There, a systemd timer replaces launchd, the secrets are files only
 the app can read, and notifications go to your phone through [ntfy](https://ntfy.sh). The Mac keeps sending its
-Claude Code usage to the server. Step by step: [deploy/DEPLOY.md](deploy/DEPLOY.md).
+Claude Code usage to the server. Every hour the server checks `main` and deploys any new commit, which only CI-passing
+pull requests can reach. Step by step: [deploy/DEPLOY.md](deploy/DEPLOY.md).
 
 **More:** [HOW_IT_WORKS.md](HOW_IT_WORKS.md) explains the whole app, first simply and then in
 technical depth: the architecture, every background job, how papers are picked, what each part costs,
