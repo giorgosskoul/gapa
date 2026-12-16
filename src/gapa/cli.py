@@ -179,6 +179,32 @@ def cmd_digest(args: argparse.Namespace) -> None:
                f"{len(data['stories'])} stories · {len(data['glossary'])} new terms\n{usage.line()}", url=f"{APP_URL}/digest")
 
 
+def cmd_papers(args: argparse.Namespace) -> None:
+    """
+    Pick this week's AI papers and send the summary batch; with --wait, wait for the summaries.
+
+    :param args: Parsed CLI arguments with `wait`
+    :return: None
+    """
+    import time
+
+    from gapa import db, papers
+
+    if not db.kv_get("papers_batch"):
+        started = papers.start_weekly()
+        print(f"Batch {started['batch_id']} sent for {len(started['papers'])} papers:")
+        for t in started["papers"]:
+            print(f"  · {t}")
+    else:
+        print("A batch is already running.")
+    if not args.wait:
+        print("Summaries usually arrive within an hour; GAPA collects them automatically.")
+        return
+    while (done := papers.poll_batch()) is None:
+        time.sleep(30)
+    print(f"{done['done']} papers summarized · €{done['usage_eur']:.4f}")
+
+
 def main() -> None:
     """
     Parse arguments and dispatch to the chosen command.
@@ -206,5 +232,8 @@ def main() -> None:
     dg = sub.add_parser("digest", help="Generate this week's AI digest now")
     dg.add_argument("--quiet", action="store_true", help="Do not send a notification")
     dg.set_defaults(func=cmd_digest)
+    pp = sub.add_parser("papers", help="Pick this week's AI papers and summarize them (batch)")
+    pp.add_argument("--wait", action="store_true", help="Wait until the summaries are ready")
+    pp.set_defaults(func=cmd_papers)
     args = parser.parse_args()
     args.func(args)

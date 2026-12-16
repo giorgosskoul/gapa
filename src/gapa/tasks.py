@@ -154,6 +154,48 @@ def make_weekly_digest(opened: bool) -> None:
     subprocess.run(["open", url], check=False)
 
 
+PAPERS_RETRY = timedelta(hours=3)
+
+
+def make_weekly_papers(opened: bool) -> None:
+    """
+    On Saturday or Sunday, when the PC is opened, pick this week's papers and send the summary batch.
+
+    :param opened: Whether the PC was just opened/woken
+    :return: None
+    """
+    from gapa import papers
+
+    if not opened or clock.today().weekday() < 5 or db.kv_get("papers_batch"):
+        return
+    week = clock.week_id()
+    with db.connect() as conn:
+        if conn.execute("SELECT 1 FROM papers WHERE week_id = ? LIMIT 1", (week,)).fetchone():
+            return
+    last = db.kv_get("papers_last_attempt")
+    if last and clock.now() - datetime.fromisoformat(last) < PAPERS_RETRY:
+        return
+    db.kv_set("papers_last_attempt", clock.now().isoformat())
+    papers.start_weekly(week)
+
+
+def collect_papers() -> None:
+    """
+    Every 5 minutes while a summary batch runs, check it; notify when this week's papers are ready.
+
+    :return: None
+    """
+    from gapa import papers
+
+    now = clock.now()
+    if not db.kv_get("papers_batch") or not run_once("papers_poll", now.strftime("%Y-%m-%dT%H:") + f"{now.minute // 5 * 5:02d}"):
+        return
+    done = papers.poll_batch()
+    if done and done["done"]:
+        notify("📚 GAPA: new AI papers to read",
+               f"{done['done']} papers summarized · €{done['usage_eur']:.4f}", url=f"{APP_URL}/papers")
+
+
 def tick() -> None:
     """
     Run every periodic check; each check decides itself whether it is due.
@@ -162,7 +204,7 @@ def tick() -> None:
     """
     opened = pc_just_opened()
     tasks = (send_appointment_reminders, check_key_expiry, refresh_usage_data, check_bus_strikes, lambda: prompt_weekly_checkin(opened),
-             lambda: make_weekly_digest(opened))
+             lambda: make_weekly_digest(opened), lambda: make_weekly_papers(opened), collect_papers)
     for task in tasks:
         try:
             task()

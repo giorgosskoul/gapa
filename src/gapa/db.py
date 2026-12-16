@@ -123,6 +123,45 @@ CREATE TABLE IF NOT EXISTS expenses (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS expenses_date ON expenses (date);
+CREATE TABLE IF NOT EXISTS papers (
+    arxiv_id TEXT PRIMARY KEY,
+    week_id TEXT NOT NULL,            -- week it was picked
+    title TEXT NOT NULL,
+    authors TEXT NOT NULL,            -- JSON list
+    orgs TEXT NOT NULL,               -- JSON list (labs / affiliations found)
+    abstract TEXT NOT NULL,
+    source_text TEXT NOT NULL,        -- abstract + introduction, what the model read
+    published TEXT,
+    upvotes INTEGER NOT NULL DEFAULT 0,
+    citations INTEGER,
+    score REAL NOT NULL,
+    reasons TEXT NOT NULL,            -- JSON list of why it was picked
+    summary TEXT,                     -- JSON, NULL while the batch is running
+    status TEXT NOT NULL DEFAULT 'pending',  -- pending -> unread -> read -> quizzed
+    created_at TEXT NOT NULL,
+    read_at TEXT,
+    quizzed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS paper_quizzes (
+    arxiv_id TEXT PRIMARY KEY,
+    quiz TEXT NOT NULL,               -- JSON
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paper_attempts (
+    id INTEGER PRIMARY KEY,
+    arxiv_id TEXT NOT NULL,
+    result TEXT NOT NULL,             -- JSON: answers, per-question feedback
+    score INTEGER NOT NULL,
+    max_score INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paper_reviews (  -- wrong answers that come back a week later
+    id INTEGER PRIMARY KEY,
+    arxiv_id TEXT NOT NULL,
+    q_index INTEGER NOT NULL,
+    due TEXT NOT NULL,                -- ISO date
+    done INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS kv (          -- small key/value state (last tick, snoozes, ...)
     key TEXT PRIMARY KEY,
     value TEXT

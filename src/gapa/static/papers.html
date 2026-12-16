@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA AI Papers</title>
+<script src="/static/shell.js"></script>
+<link rel="stylesheet" href="/static/gapa.css">
+<style>
+  main { max-width: 820px; }
+  .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+  .top h1 { margin: 0; font-size: clamp(26px, 3vw, 34px); font-weight: 700; letter-spacing: -.03em; flex: 1; }
+  .badge { font: 11px var(--mono); border-radius: 99px; padding: 1px 7px; margin-left: 4px; background: var(--danger); color: #fff; }
+  .banner { border: 1px solid var(--border); border-left: 3px solid var(--accent-2); border-radius: 0 12px 12px 0; padding: 12px 16px;
+            margin-bottom: 16px; background: var(--card); font-size: 14px; }
+  .banner.err { border-left-color: var(--danger); }
+  h2.week { font: 600 12.5px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 22px 0 10px; }
+  .paper { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin-bottom: 12px; box-shadow: var(--shadow); }
+  .paper h3 { margin: 0 0 6px; font-size: 18px; line-height: 1.35; cursor: pointer; }
+  .meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
+  .st { font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border); }
+  .st.unread { color: var(--accent-2); border-color: color-mix(in srgb, var(--accent-2) 50%, transparent); }
+  .st.read { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+  .st.quizzed { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+  .st.pending { color: var(--muted); }
+  .tldr { font-size: 15.5px; line-height: 1.6; margin: 6px 0 10px; }
+  .body h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 16px 0 6px; }
+  .body ul { margin: 0; padding-left: 20px; line-height: 1.6; }
+  .body p { margin: 0; line-height: 1.6; }
+  .why b { color: var(--accent-2); }
+  dl { margin: 0; } dl > div { padding: 6px 0; border-bottom: 1px solid var(--border); } dl > div:last-child { border: 0; }
+  dt { font-weight: 650; display: inline; } dd { display: inline; margin: 0 0 0 6px; color: var(--text); }
+  details.abs summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 14px; }
+  details.abs p { font-size: 14px; color: var(--muted); margin-top: 6px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; align-items: center; }
+  .actions a { font-size: 13px; color: var(--muted); }
+  .quiz { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 14px; display: grid; gap: 16px; }
+  .q p { margin: 0 0 8px; font-weight: 600; line-height: 1.45; }
+  .opts { display: grid; gap: 6px; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 12px; background: var(--surface); line-height: 1.4; }
+  .opt.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .opt.right { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .opt.wrong { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+  .opt .k { font: 600 12px var(--mono); color: var(--muted); padding-top: 1px; }
+  .expl { font-size: 13.5px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+  .score { font: 600 22px var(--mono); }
+  .loading { color: var(--muted); font-size: 14px; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  #search { margin-bottom: 12px; }
+  .take { padding: 10px 0; border-bottom: 1px solid var(--border); line-height: 1.5; }
+  .take small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .rv { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
+  .rv small { color: var(--muted); }
+</style>
+</head>
+<body data-page="papers">
+<div class="app">
+  <aside id="nav"></aside>
+<main>
+  <div class="top">
+    <h1>AI papers</h1>
+    <div class="seg" id="tabs"><button data-v="papers" class="on">Papers</button><button data-v="review">Review</button><button data-v="library">Library</button></div>
+  </div>
+  <div id="banner"></div>
+  <div id="content"></div>
+</main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ddmmyyyy = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
+const LETTERS = 'ABCDEFGHIJ';
+let state = { tab: 'papers', data: null, open: new Set(), quiz: {}, answers: {}, result: {}, busy: {} };
+let pollTimer = null;
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) { let m = await res.text(); try { m = JSON.parse(m).detail; } catch {} throw new Error(typeof m === 'string' ? m : JSON.stringify(m)); }
+  return res.json();
+}
+
+function weekLabel(w) {
+  const [y, n] = w.split('-W').map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const mon = new Date(jan4); mon.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (n - 1) * 7);
+  const f = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return `Week ${n} · from ${f(mon)}`;
+}
+
+async function load() {
+  state.data = await api('GET', '/api/papers');
+  const j = state.data.job;
+  clearTimeout(pollTimer);
+  if (j.starting || j.running) pollTimer = setTimeout(load, j.starting ? 8000 : 60000);
+  render();
+}
+
+function banner() {
+  const { job, papers, week_id } = state.data;
+  const hasWeek = papers.some(p => p.week_id === week_id);
+  if (job.starting) return `<div class="banner">Finding this week's papers… this takes about a minute.</div>`;
+  if (job.running) return `<div class="banner">Summaries are being written (sent ${new Date(job.started).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}).
+    They're sent as a batch, which costs half as much and usually takes under an hour. This page updates by itself.</div>`;
+  const err = job.error ? `<div class="banner err">The last run failed: ${esc(job.error)}</div>` : '';
+  if (!hasWeek) return err + `<div class="banner">This week's papers arrive automatically on Saturday or Sunday when you open the laptop.
+    <div class="actions"><button class="primary" id="runNow">Find this week's papers now</button><span class="muted" style="font-size:13px">about €0.01</span></div></div>`;
+  return err;
+}
+
+function render() {
+  for (const b of document.querySelectorAll('#tabs button')) {
+    b.classList.toggle('on', b.dataset.v === state.tab);
+    if (b.dataset.v === 'review') b.innerHTML = 'Review' + (state.data?.reviews_due ? `<span class="badge">${state.data.reviews_due}</span>` : '');
+  }
+  if (!state.data) return;
+  $('banner').innerHTML = state.tab === 'papers' ? banner() : '';
+  if (state.tab === 'papers') renderPapers();
+  else if (state.tab === 'library') renderLibrary();
+  else renderReview();
+}
+
+function statusChip(p) {
+  if (p.status === 'quizzed' && p.quiz_score) return `<span class="st quizzed">quizzed ${p.quiz_score.score}/${p.quiz_score.max}</span>`;
+  return `<span class="st ${p.status}">${p.status === 'pending' ? 'summary coming' : p.status}</span>`;
+}
+
+function paperHTML(p) {
+  const s = p.summary, open = state.open.has(p.arxiv_id);
+  const meta = [statusChip(p), ...p.reasons.map(r => `<span class="chip">${esc(r)}</span>`)].join('');
+  if (!s) return `<article class="paper"><div class="meta">${meta}</div><h3>${esc(p.title)}</h3>
+    <div class="actions"><a href="${p.url}" target="_blank" rel="noopener">arXiv ↗</a></div></article>`;
+  return `<article class="paper" data-id="${p.arxiv_id}">
+    <div class="meta">${meta}</div>
+    <h3 data-act="toggle">${esc(p.title)}</h3>
+    <p class="tldr">${esc(s.tldr)}</p>
+    ${open ? `<div class="body">
+      <h4>Key points</h4><ul>${s.key_points.map(k => `<li>${esc(k)}</li>`).join('')}</ul>
+      <h4>Why it matters</h4><p class="why">${esc(s.why_it_matters)}</p>
+      ${s.glossary.length ? `<h4>Words to know</h4><dl>${s.glossary.map(g => `<div><dt>${esc(g.term)}</dt><dd>${esc(g.explanation)}</dd></div>`).join('')}</dl>` : ''}
+      <details class="abs"><summary>Original abstract · ${esc(p.authors.slice(0, 4).join(', '))}${p.authors.length > 4 ? ' et al.' : ''}</summary><p>${esc(p.abstract)}</p></details>
+    </div>` : ''}
+    <div class="actions">
+      <button data-act="toggle">${open ? 'Show less' : 'Read summary'}</button>
+      ${state.quiz[p.arxiv_id] || state.result[p.arxiv_id] ? '' : `<button class="primary" data-act="quiz" ${state.busy[p.arxiv_id] ? 'disabled' : ''}>${state.busy[p.arxiv_id] ? 'Writing your quiz…' : p.status === 'quizzed' ? 'See quiz result' : "I've read it → Quiz me"}</button>`}
+      ${p.status === 'unread' ? '<button data-act="read">Mark as read</button>' : p.status === 'read' ? '<button data-act="unread">Mark unread</button>' : ''}
+      <a href="${p.url}" target="_blank" rel="noopener">arXiv ↗</a>
+      <a href="https://huggingface.co/papers/${p.arxiv_id}" target="_blank" rel="noopener">Discussion ↗</a>
+    </div>
+    ${quizHTML(p.arxiv_id)}
+  </article>`;
+}
+
+function quizHTML(id) {
+  const r = state.result[id];
+  if (r) return `<div class="quiz">
+      <div><span class="score">${r.score}/${r.max_score}</span> <span class="muted">· ${r.score === r.max_score ? 'perfect!' : 'questions you missed come back in a week'}</span></div>
+      ${r.mcq.map((m, i) => `<div class="q"><p>${i + 1}. ${esc(m.question)}</p><div class="opts">
+        ${m.options.map((o, k) => `<div class="opt ${k === m.answer_index ? 'right' : k === m.given ? 'wrong' : ''}"><span class="k">${LETTERS[k]}</span><span>${esc(o)}</span></div>`).join('')}
+        </div><div class="expl">${m.correct ? '✓' : '✗'} ${esc(m.explanation)}</div></div>`).join('')}
+      <div class="q"><p>${r.mcq.length + 1}. ${esc(r.free_text.question)}</p>
+        ${r.free_text.given ? `<div class="expl" style="color:var(--text)">Your answer: ${esc(r.free_text.given)}</div>` : ''}
+        <div class="expl"><b>${r.free_text.score}/2</b> · ${esc(r.free_text.feedback)}</div>
+        <div class="expl">Model answer: ${esc(r.free_text.model_answer)}</div></div>
+      <div class="actions"><button data-act="retake">Try again</button><button data-act="closeQuiz">Close</button></div></div>`;
+  const q = state.quiz[id];
+  if (!q) return '';
+  const a = state.answers[id] || (state.answers[id] = { mcq: q.mcq.map(() => null), free_text: '' });
+  return `<div class="quiz">
+    ${q.mcq.map((m, i) => `<div class="q"><p>${i + 1}. ${esc(m.question)}</p><div class="opts">
+      ${m.options.map((o, k) => `<button class="opt ${a.mcq[i] === k ? 'on' : ''}" data-act="pick" data-q="${i}" data-o="${k}"><span class="k">${LETTERS[k]}</span><span>${esc(o)}</span></button>`).join('')}
+    </div></div>`).join('')}
+    <div class="q"><p>${q.mcq.length + 1}. ${esc(q.free_text.question)}</p>
+      <textarea data-act="free" placeholder="In your own words…">${esc(a.free_text)}</textarea></div>
+    <div class="actions"><button class="primary" data-act="submit" ${state.busy[id] ? 'disabled' : ''}>${state.busy[id] ? 'Marking…' : 'Submit answers'}</button>
+      <span class="muted" style="font-size:13px">${a.mcq.filter(x => x != null).length}/${q.mcq.length} answered</span></div></div>`;
+}
+
+function renderPapers() {
+  const ps = state.data.papers;
+  if (!ps.length) { $('content').innerHTML = '<div class="empty">No papers yet.</div>'; return; }
+  let html = '', week = null;
+  for (const p of ps) {
+    if (p.week_id !== week) { week = p.week_id; html += `<h2 class="week">${weekLabel(week)}</h2>`; }
+    html += paperHTML(p);
+  }
+  $('content').innerHTML = html;
+}
+
+function renderLibrary() {
+  const items = state.data.papers.filter(p => p.summary).flatMap(p =>
+    [...p.summary.key_points.map(k => ({ text: k, p })), { text: p.summary.why_it_matters, p }]);
+  $('content').innerHTML = items.length ? `<input id="search" placeholder="Search key takeaways…" autocomplete="off"><div id="takes"></div>`
+    : '<div class="empty">Key takeaways of every paper collect here.</div>';
+  const draw = q => $('takes').innerHTML = items.filter(t => (t.text + ' ' + t.p.title).toLowerCase().includes(q))
+    .map(t => `<div class="take">${esc(t.text)}<small>${esc(t.p.title)} · ${weekLabel(t.p.week_id)}</small></div>`).join('') || '<div class="empty">Nothing found.</div>';
+  if (items.length) { draw(''); $('search').oninput = e => draw(e.target.value.toLowerCase()); }
+}
+
+async function renderReview() {
+  $('content').innerHTML = '<div class="loading">Loading…</div>';
+  const items = await api('GET', '/api/papers/review');
+  $('content').innerHTML = items.length ? `<p class="muted" style="margin-top:0">Questions you got wrong a week ago. Right answers are done; wrong ones come back next week.</p>` +
+    items.map(r => `<div class="rv" data-rid="${r.id}"><small>${esc(r.title)}</small><div class="q"><p>${esc(r.question)}</p><div class="opts">
+      ${r.options.map((o, k) => `<button class="opt" data-act="review" data-o="${k}"><span class="k">${LETTERS[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+      <div class="expl"></div></div></div>`).join('')
+    : '<div class="empty">Nothing to review right now. 🎉</div>';
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-act], #runNow, #tabs button');
+  if (!t) return;
+  if (t.id === 'runNow') {
+    t.disabled = true;
+    try { await api('POST', '/api/papers/run'); } catch (err) { alert(err.message); }
+    return load();
+  }
+  if (t.closest('#tabs')) { state.tab = t.dataset.v; render(); return; }
+  if (t.dataset.act === 'review') {
+    const box = t.closest('.rv'), o = +t.dataset.o;
+    const r = await api('POST', `/api/papers/review/${box.dataset.rid}?answer=${o}`);
+    box.querySelectorAll('.opt').forEach((b, k) => { b.disabled = true; b.classList.toggle('right', k === r.answer_index); b.classList.toggle('wrong', k === o && !r.correct); });
+    box.querySelector('.expl').textContent = (r.correct ? '✓ Right — done. ' : '✗ It comes back next week. ') + r.explanation;
+    state.data.reviews_due = Math.max(0, state.data.reviews_due - 1);
+    return;
+  }
+  const card = t.closest('.paper'), id = card?.dataset.id;
+  if (!id) return;
+  switch (t.dataset.act) {
+    case 'toggle': state.open.has(id) ? state.open.delete(id) : state.open.add(id); break;
+    case 'read': case 'unread':
+      await api('POST', `/api/papers/${id}/read?read=${t.dataset.act === 'read'}`); return load();
+    case 'quiz': {
+      const p = state.data.papers.find(x => x.arxiv_id === id);
+      state.busy[id] = true; render();
+      try {
+        if (p.status === 'quizzed') {
+          const r = await api('GET', `/api/papers/${id}/result`);
+          if (r.mcq) state.result[id] = r; else state.quiz[id] = await api('POST', `/api/papers/${id}/quiz`);
+        } else state.quiz[id] = await api('POST', `/api/papers/${id}/quiz`);
+      } catch (err) { alert(err.message); }
+      state.busy[id] = false;
+      return load();
+    }
+    case 'pick': state.answers[id].mcq[+t.dataset.q] = +t.dataset.o; break;
+    case 'submit': {
+      const a = state.answers[id];
+      if (a.mcq.some(x => x == null) && !confirm('Some questions are unanswered. Submit anyway?')) return;
+      state.busy[id] = true; render();
+      try {
+        state.result[id] = await api('POST', `/api/papers/${id}/quiz/submit`, a);
+        delete state.quiz[id]; delete state.answers[id];
+      } catch (err) { alert(err.message); }
+      state.busy[id] = false;
+      return load();
+    }
+    case 'retake':
+      delete state.result[id];
+      try { state.quiz[id] = await api('POST', `/api/papers/${id}/quiz`); } catch (err) { alert(err.message); }
+      break;
+    case 'closeQuiz': delete state.result[id]; break;
+    default: return;
+  }
+  render();
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset.act !== 'free') return;
+  const id = e.target.closest('.paper').dataset.id;
+  state.answers[id].free_text = e.target.value;
+});
+load();
+</script>
+</body>
+</html>

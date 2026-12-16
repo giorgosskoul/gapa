@@ -13,6 +13,7 @@
     ['/checkin', 'checkin', '✎', 'Check-in'],
     ['/usage', 'usage', '◔', 'Usage'],
     ['/digest', 'digest', '✦', 'AI digest'],
+    ['/papers', 'papers', '❑', 'AI papers'],
     ['/gym', 'gym', '⚑', 'Gym'],
     ['/expenses', 'expenses', '€', 'Expenses'],
   ];

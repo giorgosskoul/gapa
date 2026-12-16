@@ -80,12 +80,13 @@ def ask(job: str, *, model: str = HAIKU, **kwargs) -> tuple[anthropic.types.Mess
     return resp, usage
 
 
-def record(job: str, resp: anthropic.types.Message) -> CallUsage:
+def record(job: str, resp: anthropic.types.Message, price_factor: float = 1.0) -> CallUsage:
     """
     Store the usage of a response in the api_usage table.
 
     :param job: GAPA job name
     :param resp: API response
+    :param price_factor: Multiplier on the list price, e.g. 0.5 for Message Batches results
     :return: Usage of the call
     """
     u = resp.usage
@@ -94,7 +95,7 @@ def record(job: str, resp: anthropic.types.Message) -> CallUsage:
     w1h = (getattr(cc, "ephemeral_1h_input_tokens", 0) or 0) if cc else 0
     stu = getattr(u, "server_tool_use", None)
     searches = (getattr(stu, "web_search_requests", 0) or 0) if stu else 0
-    usd = cost_usd(resp.model, u.input_tokens, u.output_tokens, u.cache_read_input_tokens or 0, w5, w1h, searches)
+    usd = cost_usd(resp.model, u.input_tokens, u.output_tokens, u.cache_read_input_tokens or 0, w5, w1h, searches) * price_factor
     now = clock.now()
     with db.connect() as conn:
         conn.execute(

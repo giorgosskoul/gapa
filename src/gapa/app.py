@@ -3,11 +3,11 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from gapa import appointments, ccusage, checkin, clock, db, digest, expenses, fx, gym, llm, settings, today, usage
+from gapa import appointments, ccusage, checkin, clock, db, digest, expenses, fx, gym, llm, papers, settings, today, usage
 from gapa.appointments import AppointmentIn
 from gapa.checkin import CheckinIn, DiaryIn
 
@@ -23,6 +23,7 @@ async def lifespan(_: FastAPI):
     :return: Async context manager
     """
     db.connect().close()
+    db.kv_set("papers_starting", "")  # a paper job cut off by a restart must not block the next one
     yield
 
 
@@ -562,3 +563,158 @@ def category_delete(cat_id: int) -> dict:
     if err:
         raise HTTPException(409, err)
     return {"ok": True}
+
+
+# ---------------- AI papers ----------------
+
+@app.get("/papers")
+def papers_page() -> FileResponse:
+    """
+    AI papers page.
+
+    :return: The papers HTML file
+    """
+    return FileResponse(STATIC / "papers.html")
+
+
+def _poll_papers() -> None:
+    """
+    Collect a finished summary batch (at most once a minute), so the page doesn't wait for the tick.
+
+    :return: None
+    """
+    now = clock.now()
+    if not db.kv_get("papers_batch") or db.kv_get("papers_last_poll", "") >= now.strftime("%Y-%m-%dT%H:%M"):
+        return
+    db.kv_set("papers_last_poll", now.strftime("%Y-%m-%dT%H:%M"))
+    try:
+        papers.poll_batch()
+    except Exception as exc:
+        print(f"[gapa papers] poll failed: {exc!r}")
+
+
+def _run_papers_job() -> None:
+    """
+    Background task: pick this week's papers and send the summary batch.
+
+    :return: None
+    """
+    try:
+        papers.start_weekly()
+        db.kv_set("papers_last_error", "")
+    except Exception as exc:
+        db.kv_set("papers_last_error", str(exc))
+    finally:
+        db.kv_set("papers_starting", "")
+
+
+@app.get("/api/papers")
+def papers_list() -> dict:
+    """
+    All papers, the weekly job's state and how many review questions are due.
+
+    :return: Dictionary with papers, job and review count
+    """
+    _poll_papers()
+    return {"papers": papers.list_papers(), "job": {**papers.job_state(), "starting": bool(db.kv_get("papers_starting")),
+                                                     "error": db.kv_get("papers_last_error") or None},
+            "reviews_due": len(papers.due_reviews()), "week_id": clock.week_id()}
+
+
+@app.post("/api/papers/run")
+def papers_run(bg: BackgroundTasks) -> dict:
+    """
+    Start the weekly paper job now (finding papers takes about a minute; summaries arrive later).
+
+    :param bg: FastAPI background tasks
+    :return: Status dictionary
+    """
+    if db.kv_get("papers_batch") or db.kv_get("papers_starting"):
+        raise HTTPException(409, "The papers job is already running")
+    db.kv_set("papers_starting", clock.now().isoformat())
+    bg.add_task(_run_papers_job)
+    return {"ok": True}
+
+
+@app.get("/api/papers/review")
+def papers_reviews() -> list[dict]:
+    """
+    Questions answered wrong a week ago, due again.
+
+    :return: Review questions
+    """
+    return papers.due_reviews()
+
+
+@app.post("/api/papers/review/{review_id}")
+def papers_review_answer(review_id: int, answer: int = Query(ge=0, le=9)) -> dict:
+    """
+    Answer a review question.
+
+    :param review_id: Review id
+    :param answer: Chosen option index
+    :return: Whether it was right, plus the explanation
+    """
+    r = papers.answer_review(review_id, answer)
+    if r is None:
+        raise HTTPException(404, "Review question not found")
+    return r
+
+
+@app.post("/api/papers/{arxiv_id}/read")
+def papers_mark_read(arxiv_id: str, read: bool = True) -> dict:
+    """
+    Mark a paper as read or unread.
+
+    :param arxiv_id: arXiv id
+    :param read: True for read, False for unread
+    :return: Status dictionary
+    """
+    papers.set_read(arxiv_id, read)
+    return {"ok": True}
+
+
+@app.post("/api/papers/{arxiv_id}/quiz")
+def papers_quiz(arxiv_id: str) -> dict:
+    """
+    The quiz for a paper (generated the first time; answers are not included).
+
+    :param arxiv_id: arXiv id
+    :return: Quiz questions
+    """
+    try:
+        q = papers.get_or_make_quiz(arxiv_id)
+    except Exception as exc:
+        raise HTTPException(502, f"Could not make the quiz: {exc}")
+    if q is None:
+        raise HTTPException(404, "Paper not found or not summarized yet")
+    return q
+
+
+@app.post("/api/papers/{arxiv_id}/quiz/submit")
+def papers_quiz_submit(arxiv_id: str, a: papers.QuizAnswers) -> dict:
+    """
+    Mark the quiz answers.
+
+    :param arxiv_id: arXiv id
+    :param a: Answers
+    :return: Score and feedback per question
+    """
+    try:
+        r = papers.submit_quiz(arxiv_id, a)
+    except Exception as exc:
+        raise HTTPException(502, f"Could not mark the quiz: {exc}")
+    if r is None:
+        raise HTTPException(404, "No quiz for this paper yet")
+    return r
+
+
+@app.get("/api/papers/{arxiv_id}/result")
+def papers_last_result(arxiv_id: str) -> dict:
+    """
+    The latest quiz result of a paper.
+
+    :param arxiv_id: arXiv id
+    :return: Result, or {} if never quizzed
+    """
+    return papers.last_attempt(arxiv_id) or {}
