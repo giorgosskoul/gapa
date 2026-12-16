@@ -7,7 +7,7 @@
 <script src="/static/shell.js"></script>
 <link rel="stylesheet" href="/static/gapa.css">
 <style>
-  main { max-width: 980px; }
+  main { max-width: 1320px; }
   .gyms { display: flex; gap: 8px; align-items: center; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; }
   .gyms button { white-space: nowrap; }
   .gyms button.on { color: var(--accent-text); font-weight: 600; border: 0; background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
@@ -16,15 +16,19 @@
   .week .chip b { color: var(--text); font-weight: 600; }
   .week .chip.stale { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
 
-  details.muscle { background: var(--card); border: 1px solid var(--border); border-radius: 16px; margin-bottom: 12px; box-shadow: var(--shadow); }
+  #sections { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  @media (max-width: 1150px) { #sections { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 720px) { #sections { grid-template-columns: minmax(0, 1fr); } }
+  details.muscle { background: var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow); min-width: 0; }
   details.muscle > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 16px 18px; }
   details.muscle > summary::-webkit-details-marker { display: none; }
-  summary h2 { margin: 0; font-size: 18px; flex: 1; letter-spacing: -.01em; }
+  summary h2 { margin: 0; font-size: 18px; flex: 1; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  summary h2 .em { font-size: 22px; }
   summary .meta { font: 12px var(--mono); color: var(--muted); text-align: right; }
   summary .meta.stale { color: var(--danger); }
   summary .caret { color: var(--muted); transition: transform .15s; }
   details[open] > summary .caret { transform: rotate(90deg); }
-  .body { padding: 0 14px 14px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+  .body { padding: 0 12px 12px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 
   .ex { border: 1px solid var(--border); border-radius: 14px; padding: 14px; background: var(--surface); display: grid; gap: 10px; align-content: start; }
   .ex-head { display: flex; align-items: center; gap: 8px; }
@@ -36,7 +40,8 @@
   .counter { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
   .counter output { font: 600 18px var(--mono); color: var(--text); min-width: 22px; text-align: center; }
   .tap { min-width: 44px; min-height: 44px; padding: 0 10px; font: 600 15px var(--mono); touch-action: manipulation; }
-  .set { display: grid; grid-template-columns: 22px 54px minmax(64px, 1fr) 54px 64px; gap: 6px; align-items: center; }
+  .set { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; }
+  .set-head { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; font: 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
   .set .n { font: 12px var(--mono); color: var(--muted); }
   .set input { text-align: center; font: 600 16px var(--mono); padding: 9px 4px; }
   .set input.reps { font-weight: 400; }
@@ -57,10 +62,20 @@
   dialog h2 { margin: 0; font-size: 17px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .actions .danger { margin-right: auto; }
-  @media (max-width: 520px) {
-    .body { grid-template-columns: minmax(0, 1fr); padding: 0 8px 10px; }
-    .set { grid-template-columns: 18px 50px minmax(56px, 1fr) 50px 56px; gap: 5px; }
-  }
+  @media (max-width: 520px) { .body { padding: 0 8px 10px; } }
+  .prog { margin-top: 18px; }
+  .prog table td, .prog table th { text-align: center; }
+  .prog td:first-child, .prog th:first-child { text-align: left; }
+  .prog td.l { text-align: left; white-space: normal; font-family: var(--sans); }
+  .pc { font: 600 12.5px var(--mono); padding: 3px 8px; border-radius: 7px; display: inline-block; min-width: 64px; }
+  .pc.up { color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+  .pc.down { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+  .pc.flat { color: var(--muted); background: var(--surface-2); }
+  .pc small { display: block; font-weight: 400; font-size: 10.5px; opacity: .8; }
+  .sparkbars { display: inline-flex; align-items: flex-end; gap: 3px; height: 30px; }
+  .sparkbars i { width: 9px; border-radius: 3px 3px 0 0; background: var(--accent); min-height: 2px; display: block; }
+  .sparkbars i:last-child { background: var(--accent-2); }
+  .prog .note { font-size: 12.5px; color: var(--muted); margin: 10px 2px 0; }
 </style>
 </head>
 <body data-page="gym">
@@ -71,6 +86,9 @@
   <div class="gyms" id="gyms"></div>
   <div class="week" id="week"></div>
   <div id="sections"></div>
+  <section class="card prog"><h3>Progress per muscle group</h3><div class="table-wrap" id="prog"></div>
+    <p class="note">Change in top weight compared with 1–4 weeks ago, averaged over the exercises of this gym that have a session from back then.
+      "3/4 up" means three of four exercises got heavier. Bars: sets per week, this week in orange.</p></section>
 </main>
 </div>
 
@@ -93,7 +111,6 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ddmmyyyy = iso => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
 const kgText = v => (Math.round(v * 100) / 100).toString();
-const STEP = 2.5;
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -154,10 +171,9 @@ function exCard(ex) {
     <div class="last">${lastLine(ex)}</div>
     <div class="counter">Sets <button class="tap" data-act="setsMinus" aria-label="Fewer sets">−</button>
       <output>${d.length}</output><button class="tap" data-act="setsPlus" aria-label="More sets">+</button></div>
+    <div class="set-head"><span>#</span><span>kg</span><span>reps</span></div>
     ${d.map((s, i) => `<div class="set" data-i="${i}"><span class="n">${i + 1}</span>
-      <button class="tap" data-act="kgMinus" aria-label="Minus ${STEP} kg">−${STEP}</button>
-      <input inputmode="decimal" data-f="kg" value="${kgText(s.kg)}" aria-label="Set ${i + 1} kg">
-      <button class="tap" data-act="kgPlus" aria-label="Plus ${STEP} kg">+${STEP}</button>
+      <input inputmode="decimal" data-f="kg" value="${s.kg ? kgText(s.kg) : ''}" placeholder="kg" aria-label="Set ${i + 1} kg">
       <input class="reps" inputmode="numeric" data-f="reps" value="${s.reps ?? ''}" placeholder="reps" aria-label="Set ${i + 1} reps"></div>`).join('')}
     <button class="primary save" data-act="save">Save session</button>
     ${justSaved.has(ex.id) ? '<div class="saved">Saved ✓</div>' : ''}
@@ -169,17 +185,17 @@ function render() {
   $('gyms').innerHTML = gyms.map(g => `<button data-gym="${g.id}" class="${g.id === gymId ? 'on' : ''}">${esc(g.name)}</button>`).join('')
     + '<button class="add" id="addGym">+ add gym</button>';
   if (!view) return;
-  $('week').innerHTML = view.muscles.map(m => `<span class="chip ${m.stale ? 'stale' : ''}" title="Sets this week (all gyms)">${m.label} <b>${m.week_sets}</b></span>`).join('');
+  $('week').innerHTML = view.muscles.map(m => `<span class="chip ${m.stale ? 'stale' : ''}" title="Sets this week (all gyms)">${m.emoji} ${m.label} <b>${m.week_sets}</b></span>`).join('');
   $('sections').innerHTML = view.muscles.map(m => {
     const meta = m.stale
       ? (m.days_since == null ? 'never trained' : `not trained in ${m.days_since} days`)
       : m.days_since == null ? '' : m.days_since === 0 ? 'trained today' : `${m.days_since}d ago`;
     return `<details class="muscle" data-m="${m.key}" ${open[m.key] ? 'open' : ''}>
-      <summary><span class="caret">▸</span><h2>${m.label}</h2>
-        <span class="meta ${m.stale ? 'stale' : ''}">${m.exercises.length} exercise${m.exercises.length === 1 ? '' : 's'} · ${m.week_sets} sets this week${meta ? '<br>' + meta : ''}</span></summary>
+      <summary><span class="caret">▸</span><h2><span class="em">${m.emoji}</span>${m.label}</h2>
+        <span class="meta ${m.stale ? 'stale' : ''}">${m.exercises.length} ex · ${m.week_sets} sets/wk${meta ? '<br>' + meta : ''}</span></summary>
       <div class="body">
-        ${m.exercises.map(exCard).join('') || '<div class="empty">No exercises yet. Add the machines you use here.</div>'}
-        <form class="add-ex" data-m="${m.key}"><input name="name" placeholder="New ${m.label.toLowerCase()} exercise, e.g. ${m.key === 'chest' ? 'Chest Press' : 'Cable row'}" maxlength="80" autocomplete="off"><button>Add</button></form>
+        ${m.exercises.map(exCard).join('') || '<div class="empty">No exercises yet.</div>'}
+        <form class="add-ex" data-m="${m.key}"><input name="name" placeholder="Add ${m.label.toLowerCase()} exercise" maxlength="80" autocomplete="off"><button>Add</button></form>
       </div></details>`;
   }).join('');
   for (const id of showHist) loadHistory(id);
@@ -198,8 +214,25 @@ async function loadHistory(id) {
 const exById = id => view.muscles.flatMap(m => m.exercises).find(e => e.id === id);
 
 async function loadGym() {
-  view = await api('GET', `/api/gym/gyms/${gymId}`);
+  const [v, p] = await Promise.all([api('GET', `/api/gym/gyms/${gymId}`), api('GET', `/api/gym/progress?gym_id=${gymId}`)]);
+  view = v;
   render();
+  renderProgress(p);
+}
+
+function pctCell(c, imp) {
+  if (c == null) return '<span class="pc flat">–</span>';
+  const cls = c > 0.05 ? 'up' : c < -0.05 ? 'down' : 'flat';
+  return `<span class="pc ${cls}">${c > 0 ? '▲ +' : c < 0 ? '▼ ' : '= '}${Math.abs(c) < 0.05 ? '0' : c.toFixed(1)}%<small>${imp[0]}/${imp[1]} up</small></span>`;
+}
+function renderProgress(p) {
+  const rows = p.muscles.filter(m => m.weekly_sets.some(Boolean) || m.change.some(c => c != null));
+  if (!rows.length) { $('prog').innerHTML = '<div class="empty">Save a few sessions and your progress shows up here.</div>'; return; }
+  const max = Math.max(1, ...rows.flatMap(m => m.weekly_sets));
+  $('prog').innerHTML = `<table><tr><th>Muscle</th>${p.weeks.map(w => `<th>vs ${w} ago</th>`).join('')}<th>Sets / week</th><th class="l">Best over ${p.weeks.length} weeks</th></tr>
+    ${rows.map(m => `<tr><td>${m.emoji} ${m.label}</td>${m.change.map((c, i) => `<td>${pctCell(c, m.improved[i])}</td>`).join('')}
+      <td><span class="sparkbars" title="${m.weekly_sets.join(' · ')} sets">${m.weekly_sets.map(n => `<i style="height:${Math.max(2, n / max * 30)}px"></i>`).join('')}</span></td>
+      <td class="l">${m.best ? `${esc(m.best.name)} <span class="muted mono">${kgText(m.best.from)}→${kgText(m.best.to)} kg</span>` : '<span class="muted">–</span>'}</td></tr>`).join('')}</table>`;
 }
 
 async function loadAll() {
@@ -232,8 +265,6 @@ document.addEventListener('click', async e => {
   switch (t.dataset.act) {
     case 'setsMinus': if (d.length > 1) d.pop(); break;
     case 'setsPlus': if (d.length < 20) d.push({ ...d[d.length - 1] }); break;
-    case 'kgMinus': d[i].kg = Math.max(0, d[i].kg - STEP); break;
-    case 'kgPlus': d[i].kg = d[i].kg + STEP; break;
     case 'hist': showHist.has(id) ? showHist.delete(id) : showHist.add(id); break;
     case 'menu': {
       const name = prompt(`Rename "${ex.name}" (leave empty and press OK to remove it from this gym; its history is kept):`, ex.name);
@@ -262,7 +293,7 @@ document.addEventListener('input', e => {
   if (!card || !inp.dataset.f) return;
   const d = draftFor(exById(+card.dataset.ex)), i = +inp.closest('.set').dataset.i;
   const v = inp.value.replace(',', '.').trim();
-  if (inp.dataset.f === 'kg') { const n = parseFloat(v); if (!isNaN(n) && n >= 0) d[i].kg = n; }
+  if (inp.dataset.f === 'kg') { const n = parseFloat(v); d[i].kg = !isNaN(n) && n >= 0 ? n : 0; }
   else d[i].reps = v === '' ? null : Math.max(0, parseInt(v, 10) || 0);
   saveDrafts();
 });

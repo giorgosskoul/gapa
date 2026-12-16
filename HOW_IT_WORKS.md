@@ -21,14 +21,14 @@ It has eight pages, reachable from the sidebar:
 
 | Page | What you do there |
 |---|---|
-| **Today** | The home page: today's and tomorrow's appointments, the latest bus check, this week's AI usage, the latest AI digest and last week's check-in at a glance. |
+| **Home** | Today's and tomorrow's appointments, the latest bus check, this week's AI usage, the latest AI digest, gym progress, this month's expenses (with a quick way to add today's) and last week's check-in at a glance. |
 | **Calendar** | Add, move and edit appointments, like in any calendar app. |
 | **Check-in** | Once a week, rate your week (stress, happiness, energy, social life, how unusual it was), log a few numbers and activities, and optionally write a diary entry. |
 | **Usage** | See how much AI you used and what it cost, per day, week or month, in € or $. |
 | **AI digest** | Read a short, beginner-friendly summary of the week's AI news, with a glossary of new words. |
 | **AI papers** | Five much-discussed AI research papers a week, each explained simply. When you've read one, ask for a quiz; wrong answers come back a week later. |
-| **Gym** | Log your sets per gym and machine: kg (and optionally reps) per set, saved with the date, with your last result and progress next to it. Made for the phone. |
-| **Expenses** | A month calendar of what you spent, by category, with totals, budgets, charts, a comparison with last month and CSV export. |
+| **Gym** | Log your sets per gym and machine: kg (and optionally reps) per set, saved with the date, with your last result next to it, and a table showing whether each muscle group got stronger over the last 1–4 weeks. Made for the phone. |
+| **Expenses** | A month or week calendar of what you spent, by category, with totals, budgets, charts, a comparison with the previous month or week and CSV export. The week view has an add row under every day. |
 
 The look is called *Midnight Neon*: a dark background with light-orange and purple accents. A switch at the bottom of the sidebar changes to a white "Daylight" version, and the browser remembers your choice.
 
@@ -290,13 +290,19 @@ The page keeps unsaved values on the phone (`localStorage`), so a reload mid-wor
 Weekly sets and "not trained in 2 weeks" are counted across all gyms. Removing an exercise hides it
 but keeps its history.
 
+**Progress** (`gym.progress()`, `/api/gym/progress`): for every exercise, the current top weight
+(latest session) is compared with the top weight as it stood 1, 2, 3 and 4 weeks ago; a muscle
+group's change is the average over its exercises, shown with how many of them went up. Bodyweight
+exercises (0 kg) are left out. The Home page shows the 4-week change for every gym together.
+
 ### Expenses (`expenses.py`)
 
 Amounts are whole cents (integers), so totals never drift from rounding. Categories live in their
 own table (seeded with Super Market, Entertainment, Transport, Delivery and Other Expenses) with
 emoji, colour and an optional monthly budget; a category can be deleted only when it has no
 expenses. The dashboard's comparison with last month uses the same number of days, so a
-half-finished month is compared fairly. CSV export is per month or everything (`/api/expenses.csv`).
+half-finished month is compared fairly; the week view (Monday–Sunday) works the same way against
+the previous week, with monthly budgets pro-rated to a week. CSV export is per month or everything (`/api/expenses.csv`).
 
 ### Usage dashboard
 
@@ -341,6 +347,14 @@ uv run gapa notify-test    # check notifications work
 ```
 
 Logs are written to `data/logs/server.log` and `data/logs/tick.log`.
+
+### Demo data
+
+`uv run python scripts/seed_demo.py` builds a database with eight weeks of synthetic gym sessions
+(a push / pull / legs split with gradual progress, a declining biceps and legs skipped lately) and
+about ten weeks of expenses in `demo-data/` (git-ignored, fixed random seed, refuses the real
+`data/` folder). Run the app on it with
+`GAPA_DATA_DIR=demo-data uv run uvicorn gapa.app:app --port 8799`. Your real data is not touched.
 
 ### Known limits
 

@@ -8,7 +8,7 @@
   document.documentElement.dataset.theme = (forced || read()) === 'light' ? 'light' : 'dark';
 
   const PAGES = [
-    ['/', 'today', '◐', 'Today'],
+    ['/', 'today', '◐', 'Home'],
     ['/calendar', 'calendar', '▦', 'Calendar'],
     ['/checkin', 'checkin', '✎', 'Check-in'],
     ['/usage', 'usage', '◔', 'Usage'],

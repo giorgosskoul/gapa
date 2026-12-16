@@ -20,13 +20,30 @@
   .tile .n { font-size: 12px; color: var(--muted); margin-top: 2px; }
   .up { color: var(--danger); } .down { color: var(--ok); }
 
-  .grid2 { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-  .stack { display: grid; gap: 16px; }
-  @media (max-width: 980px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  main { max-width: 1320px; }
+  .rows { display: grid; gap: 16px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  @media (max-width: 860px) { .pair { grid-template-columns: minmax(0, 1fr); } }
+  .cats { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); column-gap: 28px; }
+  .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 980px) { .week { grid-template-columns: minmax(0, 1fr); } .wday { min-height: 0; } }
+  .wday { min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 260px; }
+  .wday.today { box-shadow: inset 0 0 0 1px var(--accent-2); background: var(--today); }
+  .wday .h { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .wday .h b { font-size: 14px; } .wday .h span { font: 600 13px var(--mono); }
+  .wday .list { display: grid; gap: 5px; min-width: 0; }
+  .wday .it { min-width: 0; overflow: hidden; display: flex; gap: 6px; align-items: center; font-size: 13px; padding: 5px 7px; border-radius: 8px; cursor: pointer; text-align: left;
+              background: color-mix(in srgb, var(--cc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--cc) 40%, transparent); color: var(--text); width: 100%; }
+  .wday .it .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .wday .it .a { font: 600 12.5px var(--mono); }
+  .qa { margin-top: auto; display: grid; gap: 5px; border-top: 1px dashed var(--border); padding-top: 8px; }
+  .qa input, .qa select { padding: 7px 8px; font-size: 13.5px; }
+  .qa .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
+  .qa button { padding: 7px 10px; }
 
   .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
   .cal .dow { font: 600 11px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-align: center; padding-bottom: 2px; }
-  .day { min-height: 92px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 7px; background: var(--surface);
+  .day { min-height: 118px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 7px; background: var(--surface);
          display: flex; flex-direction: column; gap: 4px; cursor: pointer; text-align: left; font: inherit; color: var(--text); }
   .day:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
   .day.out { visibility: hidden; }
@@ -94,21 +111,20 @@
     <button id="prev" aria-label="Previous month">‹</button>
     <h2 id="title">…</h2>
     <button id="next" aria-label="Next month">›</button>
-    <button id="thisMonth">This month</button>
+    <button id="thisMonth">Today</button>
+    <div class="seg" id="kindSeg"><button data-k="month">Month</button><button data-k="week">Week</button></div>
     <span class="grow"></span>
     <button id="catsBtn">Categories</button>
     <a class="btn" id="csv" href="#">CSV</a>
   </div>
   <div class="tiles" id="tiles"></div>
-  <div class="grid2">
+  <div class="rows">
     <section class="card"><div class="cal" id="cal"></div></section>
-    <div class="stack">
-      <section class="card"><h3>By category</h3><div class="cats" id="cats"></div></section>
-      <section class="card"><h3>Compared with last month</h3><div class="cmp" id="cmp"></div></section>
-      <section class="card"><h3>Most expensive days</h3><div class="topdays" id="topdays"></div></section>
-    </div>
+    <section class="card"><h3>By category</h3><div class="cats" id="cats"></div></section>
+    <section class="card"><h3>Daily spending</h3><div id="chart"></div></section>
+    <section class="card"><h3 id="cmpTitle">Compared with last month</h3><div class="cmp" id="cmp"></div></section>
+    <section class="card"><h3>Most expensive days</h3><div class="topdays" id="topdays"></div></section>
   </div>
-  <section class="card" style="margin-top:16px"><h3>Daily spending</h3><div id="chart"></div></section>
 </main>
 </div>
 
@@ -150,7 +166,12 @@ const monthName = m => new Date(m + '-01T12:00').toLocaleDateString('en-GB', { m
 const toCents = v => { const n = parseFloat(String(v).replace(',', '.').replace(/[^\d.]/g, '')); return isNaN(n) ? null : Math.round(n * 100); };
 const OTHER = /other/i;
 
-let month = null, data = null, cat = {};
+let kind = (() => { try { return localStorage.getItem('gapa-exp-kind') || 'month'; } catch { return 'month'; } })();
+{ const v = new URLSearchParams(location.search).get('view'); if (v === 'week' || v === 'month') kind = v; }
+let anchor = null, data = null, cat = {};
+const lastCat = () => { try { return +localStorage.getItem('gapa-exp-lastcat') || null; } catch { return null; } };
+const setLastCat = id => { try { localStorage.setItem('gapa-exp-lastcat', id); } catch {} };
+const shortDate = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 let day = null, editing = null, picked = null;
 
 async function api(method, url, body) {
@@ -159,16 +180,18 @@ async function api(method, url, body) {
   return res.json();
 }
 
-function shiftMonth(n) {
-  const [y, m] = data.month.split('-').map(Number);
-  const d = new Date(y, m - 1 + n, 1);
-  month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function shift(n) {
+  const d = new Date(data.start + 'T12:00');
+  if (kind === 'week') d.setDate(d.getDate() + 7 * n); else d.setMonth(d.getMonth() + n);
+  anchor = isoOf(d);
   load();
 }
 
 async function load() {
-  data = await api('GET', '/api/expenses' + (month ? `?month=${month}` : ''));
-  month = data.month;
+  try { localStorage.setItem('gapa-exp-kind', kind); } catch {}
+  for (const b of document.querySelectorAll('#kindSeg button')) b.classList.toggle('on', b.dataset.k === kind);
+  data = await api('GET', `/api/expenses?kind=${kind}` + (anchor ? `&anchor=${anchor}` : ''));
   cat = Object.fromEntries(data.categories.map(c => [c.id, c]));
   render();
   if ($('dayDlg').open) renderDay();
@@ -176,21 +199,29 @@ async function load() {
 
 function render() {
   const s = data.summary;
-  $('title').textContent = monthName(data.month);
+  $('title').textContent = kind === 'week' ? `${shortDate(data.start)} – ${shortDate(data.end)} ${data.end.slice(0, 4)}` : monthName(data.month);
+  const per = kind === 'week' ? 'week' : 'month';
   $('csv').href = `/api/expenses.csv?month=${data.month}`;
   const diff = s.prev_same_days_cents ? (s.same_days_cents - s.prev_same_days_cents) / s.prev_same_days_cents * 100 : null;
   const budgeted = s.by_category.filter(b => b.budget_cents);
   const budgetLeft = budgeted.length ? budgeted.reduce((a, b) => a + b.budget_cents - b.total_cents, 0) : null;
   $('tiles').innerHTML = `
-    <div class="tile"><div class="k">Total this month</div><div class="v">${eur(s.total_cents)}</div><div class="n">${s.count} expense${s.count === 1 ? '' : 's'}</div></div>
+    <div class="tile"><div class="k">Total this ${per}</div><div class="v">${eur(s.total_cents)}</div><div class="n">${s.count} expense${s.count === 1 ? '' : 's'}</div></div>
     <div class="tile"><div class="k">Average per day</div><div class="v">${s.avg_per_day_cents != null ? eur(s.avg_per_day_cents) : '—'}</div>
-      <div class="n">${s.days_counted ? `over ${s.days_counted} day${s.days_counted === 1 ? '' : 's'}` : 'month not started'}</div></div>
-    <div class="tile"><div class="k">vs last month</div><div class="v ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : (diff > 0 ? '+' : '') + diff.toFixed(0) + '%'}</div>
+      <div class="n">${s.days_counted ? `over ${s.days_counted} day${s.days_counted === 1 ? '' : 's'}` : `${per} not started`}</div></div>
+    <div class="tile"><div class="k">vs last ${per}</div><div class="v ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : (diff > 0 ? '+' : '') + diff.toFixed(0) + '%'}</div>
       <div class="n">same ${s.days_counted} days</div></div>
     ${budgetLeft != null ? `<div class="tile"><div class="k">Budget left</div><div class="v ${budgetLeft < 0 ? 'up' : ''}">${eur(budgetLeft)}</div>
-      <div class="n">of ${eur0(s.budget_total_cents)} · ${budgeted.length} budgeted categor${budgeted.length === 1 ? 'y' : 'ies'}</div></div>` : ''}`;
+      <div class="n">of ${eur0(s.budget_total_cents)}${kind === 'week' ? ' (week share)' : ''} · ${budgeted.length} budgeted categor${budgeted.length === 1 ? 'y' : 'ies'}</div></div>` : ''}`;
 
-  // calendar
+  // calendar (month grid) or week columns with quick add
+  $('cal').className = kind === 'week' ? '' : 'cal';
+  if (kind === 'week') renderWeek(); else renderMonth();
+  renderRest();
+}
+
+function renderMonth() {
+  const s = data.summary;
   const [y, m] = data.month.split('-').map(Number);
   const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
   let html = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="dow">${d}</div>`).join('');
@@ -205,8 +236,45 @@ function render() {
       <span class="chips">${chips}</span></button>`;
   }
   $('cal').innerHTML = html;
+}
 
-  // categories with budgets
+function renderWeek() {
+  const opts = data.categories.map(c => `<option value="${c.id}">${c.emoji} ${esc(c.name)}</option>`).join('');
+  const def = lastCat() && cat[lastCat()] ? lastCat() : data.categories[0]?.id;
+  $('cal').innerHTML = `<div class="week">${data.summary.daily.map(d => {
+    const items = data.expenses.filter(e => e.date === d.date);
+    return `<div class="wday ${d.date === data.today ? 'today' : ''}">
+      <div class="h"><b>${weekday(d.date)} ${ddmmyyyy(d.date).slice(0, 5)}</b><span>${d.total_cents ? eur(d.total_cents) : ''}</span></div>
+      <div class="list">${items.map(e => { const k = cat[e.category_id] || { emoji: '?', color: '#888', name: '' };
+        return `<button class="it" style="--cc:${k.color}" data-open="${d.date}" data-eid="${e.id}" title="${esc(k.name)}${e.note ? ' · ' + esc(e.note) : ''}">
+          <span>${k.emoji}</span><span class="n">${esc(e.note || k.name)}</span><span class="a">${eur(e.amount_cents)}</span></button>`; }).join('')}</div>
+      <form class="qa" data-qa="${d.date}">
+        <div class="r"><input name="amount" inputmode="decimal" placeholder="€ amount" autocomplete="off" aria-label="Amount"><button class="primary" aria-label="Add">+</button></div>
+        <select name="cat" aria-label="Category">${opts}</select>
+        <input name="note" placeholder="Note" maxlength="200" autocomplete="off" aria-label="Note">
+      </form></div>`;
+  }).join('')}</div>`;
+  document.querySelectorAll('.qa select').forEach(sel => sel.value = def);
+}
+
+document.addEventListener('submit', async e => {
+  const f = e.target.closest('.qa');
+  if (!f) return;
+  e.preventDefault();
+  const cents = toCents(f.amount.value);
+  if (!cents || cents <= 0) { f.amount.focus(); return; }
+  try {
+    await api('POST', '/api/expenses', { date: f.dataset.qa, amount_cents: cents, category_id: +f.cat.value, note: f.note.value.trim() || null });
+  } catch (err) { alert('Could not save: ' + err.message); return; }
+  setLastCat(+f.cat.value);
+  const day = f.dataset.qa;
+  await load();
+  document.querySelector(`.qa[data-qa="${day}"] [name=amount]`)?.focus();
+});
+
+function renderRest() {
+  const s = data.summary;
+  const per = kind === 'week' ? 'week' : 'month';
   $('cats').innerHTML = s.by_category.filter(b => cat[b.category_id]).map(b => {
     const k = cat[b.category_id], pct = s.total_cents ? b.total_cents / s.total_cents * 100 : 0;
     const bud = b.budget_cents;
@@ -217,12 +285,14 @@ function render() {
       ${bud ? `<div class="budget ${b.total_cents > bud ? 'over' : ''}">${eur(b.total_cents)} of ${eur0(bud)} budget${b.total_cents > bud ? ' · over by ' + eur(b.total_cents - bud) : ''}</div>` : ''}</div>`;
   }).join('');
 
-  const prevName = monthName(s.prev_month).split(' ')[0];
+  const prevName = kind === 'week' ? `Week of ${shortDate(s.prev_start)}` : monthName(s.prev_start.slice(0, 7)).split(' ')[0];
+  const curName = kind === 'week' ? 'this week' : monthName(data.month).split(' ')[0];
   const finished = s.days_counted === s.daily.length;
+  $('cmpTitle').textContent = `Compared with last ${per}`;
   $('cmp').innerHTML = s.days_counted ? `
-    ${finished ? `${prevName}: <b>${eur(s.prev_same_days_cents)}</b> → ${monthName(data.month).split(' ')[0]}: <b>${eur(s.same_days_cents)}</b>`
-      : `First ${s.days_counted} days: ${prevName} <b>${eur(s.prev_same_days_cents)}</b> → now <b>${eur(s.same_days_cents)}</b>
-         <br><span class="muted">${prevName} in total: ${eur(s.prev_total_cents)}</span>`}` : '<span class="muted">This month has not started yet.</span>';
+    ${finished ? `${prevName}: <b>${eur(s.prev_same_days_cents)}</b> → ${curName}: <b>${eur(s.same_days_cents)}</b>`
+      : `First ${s.days_counted} day${s.days_counted === 1 ? '' : 's'}: ${prevName} <b>${eur(s.prev_same_days_cents)}</b> → now <b>${eur(s.same_days_cents)}</b>
+         <br><span class="muted">${prevName} in total: ${eur(s.prev_total_cents)}</span>`}` : `<span class="muted">This ${per} has not started yet.</span>`;
 
   $('topdays').innerHTML = s.top_days.length ? s.top_days.map(d =>
     `<button data-day="${d.date}"><span>${weekday(d.date)} ${ddmmyyyy(d.date)}</span><span class="mono">${eur(d.total_cents)}</span></button>`).join('')
@@ -233,7 +303,7 @@ function render() {
 function drawChart() {
   const el = $('chart'), days = data.summary.daily;
   const max = Math.max(0, ...days.map(d => d.total_cents));
-  if (!max) { el.innerHTML = '<div class="muted" style="padding:20px 0;text-align:center">No expenses this month.</div>'; return; }
+  if (!max) { el.innerHTML = '<div class="muted" style="padding:20px 0;text-align:center">No expenses in this ${kind}.</div>'; return; }
   const W = el.clientWidth || 800, H = 200, pl = 48, pr = 6, pt = 8, pb = 22, iw = W - pl - pr, ih = H - pt - pb;
   const p = Math.pow(10, Math.floor(Math.log10(max))), n = max / p;
   const ymax = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
@@ -254,8 +324,8 @@ function drawChart() {
       svg += `<rect x="${x}" y="${y1}" width="${bw}" height="${Math.max(1, y0 - y1 - gap)}" rx="${k === parts.length - 1 ? 3 : 0}" fill="${cat[cid]?.color || '#888'}"/>`;
       base += v;
     });
-    const label = +d.date.slice(8);
-    if (label === 1 || label % 5 === 0) svg += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${label}</text>`;
+    const label = kind === 'week' ? weekday(d.date) + ' ' + +d.date.slice(8) : +d.date.slice(8);
+    if (kind === 'week' || label === 1 || label % 5 === 0) svg += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${label}</text>`;
     svg += `<rect data-day="${d.date}" x="${pl + slot * i}" y="${pt}" width="${slot}" height="${ih}" fill="transparent" style="cursor:pointer">
       <title>${weekday(d.date)} ${ddmmyyyy(d.date)}: ${eur(d.total_cents)}${parts.map(([cid, v]) => `\n${cat[cid]?.emoji || ''} ${cat[cid]?.name || ''} ${eur(v)}`).join('')}</title></rect>`;
   });
@@ -296,6 +366,13 @@ function openDay(d) {
 }
 
 document.addEventListener('click', async e => {
+  const w = e.target.closest('[data-open]');
+  if (w) {
+    openDay(w.dataset.open);
+    const x = data.expenses.find(v => v.id === +w.dataset.eid);
+    if (x) { editing = x.id; picked = x.category_id; $('amount').value = (x.amount_cents / 100).toFixed(2); $('note').value = x.note || ''; $('date').value = x.date; renderDay(); }
+    return;
+  }
   const t = e.target.closest('[data-day],[data-cat],[data-edit],[data-del]');
   if (!t) return;
   if (t.dataset.day) return openDay(t.dataset.day);
@@ -326,7 +403,7 @@ $('dayForm').onsubmit = async e => {
     if (editing) await api('PUT', `/api/expenses/${editing}`, body);
     else await api('POST', '/api/expenses', body);
   } catch (err) { alert('Could not save: ' + err.message); return; }
-  if (body.date.slice(0, 7) !== data.month) month = body.date.slice(0, 7);
+  if (body.date < data.start || body.date > data.end) anchor = body.date;
   day = body.date;
   resetForm();
   await load();
@@ -371,9 +448,15 @@ $('catList').addEventListener('click', async e => {
   } catch (err) { alert(err.message); }
 });
 
-$('prev').onclick = () => shiftMonth(-1);
-$('next').onclick = () => shiftMonth(1);
-$('thisMonth').onclick = () => { month = null; load(); };
+$('prev').onclick = () => shift(-1);
+$('next').onclick = () => shift(1);
+$('thisMonth').onclick = () => { anchor = null; load(); };
+document.querySelectorAll('#kindSeg button').forEach(b => b.onclick = () => {
+  if (kind === b.dataset.k) return;
+  kind = b.dataset.k;
+  anchor = data && data.start <= data.today && data.today <= data.end ? null : data?.start;  // keep the period you were looking at
+  load();
+});
 let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => data && drawChart(), 150); });
 load();
 </script>

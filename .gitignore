@@ -11,3 +11,6 @@ wheels/
 
 # Personal data (calendar, check-ins, diary, usage) - never commit
 data/
+
+# Demo database made by scripts/seed_demo.py
+demo-data/

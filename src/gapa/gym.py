@@ -10,6 +10,8 @@ from gapa import clock, db
 
 MUSCLES = [("chest", "Chest"), ("shoulders", "Shoulders"), ("triceps", "Triceps"), ("back", "Back"),
            ("biceps", "Biceps"), ("legs", "Legs"), ("abs", "Abs")]
+EMOJI = {"chest": "🏋️", "shoulders": "🤸", "triceps": "🔱", "back": "🐢", "biceps": "💪", "legs": "🦵", "abs": "🍫"}
+PROGRESS_WEEKS = 4
 Muscle = Literal["chest", "shoulders", "triceps", "back", "biceps", "legs", "abs"]
 DEFAULT_GYM = "Alter-Life-Ampelokipi-Athens"
 STALE_DAYS = 14          # "not trained in 2 weeks" hint
@@ -267,7 +269,7 @@ def gym_view(gym_id: int) -> dict | None:
         st = stats.get(key)
         last = st["last"] if st else None
         days = (today - date.fromisoformat(last)).days if last else None
-        muscles.append({"key": key, "label": label, "exercises": exs, "last_trained": last, "days_since": days,
+        muscles.append({"key": key, "label": label, "emoji": EMOJI[key], "exercises": exs, "last_trained": last, "days_since": days,
                         "stale": bool(exs) and (days is None or days >= STALE_DAYS),
                         "week_sets": (st["week_sets"] or 0) if st else 0})
     return {"gym": dict(gym), "muscles": muscles, "today": today.isoformat(), "stale_days": STALE_DAYS}
@@ -282,3 +284,95 @@ def history(ex_id: int) -> list[dict]:
     """
     with db.connect() as conn:
         return _sessions(conn, "e.id = ?", (ex_id,)).get(ex_id, [])
+
+
+def _top_at(hist: list[dict], day: date) -> float | None:
+    """
+    Top weight of the latest session on or before a day.
+
+    :param hist: Sessions of one exercise, oldest first, each {date, top}
+    :param day: Cut-off day
+    :return: Top weight in kg, or None if there was no session yet
+    """
+    val = None
+    for h in hist:
+        if h["date"] > day.isoformat():
+            break
+        val = h["top"]
+    return val
+
+
+def progress(gym_id: int | None = None, weeks: int = PROGRESS_WEEKS) -> dict:
+    """
+    Did each muscle group improve over the last 1..`weeks` weeks?
+
+    For every exercise, the current top weight (latest session) is compared with the top weight as it stood
+    N weeks ago; a muscle's change is the average over its exercises. Weekly sets cover the last `weeks`
+    calendar weeks. Exercises without a session before the cut-off are left out of that column.
+
+    :param gym_id: Only this gym's exercises, or None for every gym
+    :param weeks: How many weeks back
+    :return: {weeks: [labels], muscles: [{key, label, emoji, change: [% or None], improved: [[n, of]],
+              weekly_sets: [n], best: {name, pct} or None}], overall: [% or None]}
+    """
+    today = clock.today()
+    monday = today - timedelta(days=today.weekday())
+    week_starts = [monday - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
+    where = "e.archived = 0" + (" AND e.gym_id = ?" if gym_id is not None else "")
+    params = (gym_id,) if gym_id is not None else ()
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT e.id, e.muscle, e.name, s.date, MAX(st.kg) top, COUNT(st.idx) sets FROM gym_exercises e "
+            "JOIN gym_sessions s ON s.exercise_id = e.id JOIN gym_sets st ON st.session_id = s.id "
+            f"WHERE {where} GROUP BY s.id ORDER BY s.date, s.id", params).fetchall()
+    by_ex: dict[int, dict] = {}
+    for r in rows:
+        ex = by_ex.setdefault(r["id"], {"muscle": r["muscle"], "name": r["name"], "hist": []})
+        ex["hist"].append({"date": r["date"], "top": r["top"], "sets": r["sets"]})
+    muscles, all_changes = [], [[] for _ in range(weeks)]
+    for key, label in MUSCLES:
+        exs = [e for e in by_ex.values() if e["muscle"] == key]
+        change, improved, best = [], [], None
+        for n in range(1, weeks + 1):
+            pcts = []
+            for e in exs:
+                now, then = _top_at(e["hist"], today), _top_at(e["hist"], today - timedelta(weeks=n))
+                if now is not None and then:
+                    pct = (now - then) / then * 100
+                    pcts.append(pct)
+                    if n == weeks and (best is None or pct > best["pct"]):
+                        best = {"name": e["name"], "pct": round(pct, 1), "from": then, "to": now}
+            change.append(round(sum(pcts) / len(pcts), 1) if pcts else None)
+            improved.append([sum(p > 0 for p in pcts), len(pcts)])
+            all_changes[n - 1] += pcts
+        weekly = [sum(h["sets"] for e in exs for h in e["hist"]
+                      if ws.isoformat() <= h["date"] < (ws + timedelta(days=7)).isoformat()) for ws in week_starts]
+        muscles.append({"key": key, "label": label, "emoji": EMOJI[key], "change": change, "improved": improved,
+                        "weekly_sets": weekly, "best": best})
+    return {"weeks": [f"{n} wk" if n == 1 else f"{n} wks" for n in range(1, weeks + 1)],
+            "week_starts": [w.isoformat() for w in week_starts], "muscles": muscles,
+            "overall": [round(sum(c) / len(c), 1) if c else None for c in all_changes]}
+
+
+def home_summary() -> dict:
+    """
+    Gym numbers for the Home page: this week, last workout, stale muscles and 4-week progress (all gyms).
+
+    :return: Dictionary for the Home gym card
+    """
+    today = clock.today()
+    monday = today - timedelta(days=today.weekday())
+    with db.connect() as conn:
+        week = conn.execute(
+            "SELECT COUNT(DISTINCT s.date) days, COUNT(st.idx) sets FROM gym_sessions s "
+            "JOIN gym_sets st ON st.session_id = s.id WHERE s.date >= ?", (monday.isoformat(),)).fetchone()
+        last = conn.execute("SELECT MAX(date) d FROM gym_sessions").fetchone()["d"]
+        has_exercises = conn.execute("SELECT 1 FROM gym_exercises WHERE archived = 0 LIMIT 1").fetchone() is not None
+    prog = progress()
+    stale = []
+    for m in prog["muscles"]:
+        if not any(m["weekly_sets"][-2:]) and (m["best"] or any(m["weekly_sets"])):
+            stale.append(f"{m['emoji']} {m['label']}")
+    return {"week_days": week["days"], "week_sets": week["sets"], "last_workout": last,
+            "days_since": (today - date.fromisoformat(last)).days if last else None,
+            "has_exercises": has_exercises, "progress": prog, "stale": stale}

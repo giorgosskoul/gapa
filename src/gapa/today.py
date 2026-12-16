@@ -3,7 +3,7 @@
 import json
 from datetime import timedelta
 
-from gapa import appointments, checkin, clock, db, digest, usage
+from gapa import appointments, checkin, clock, db, digest, expenses, gym, usage
 from gapa.bus import CHECK_HOUR
 
 
@@ -84,6 +84,8 @@ def summary() -> dict:
             "stories": [s["title"] for s in latest_digest["stories"][:3]],
             "terms": [g["term"] for g in latest_digest["glossary"]],
         },
+        "gym": gym.home_summary(),
+        "expenses": expenses.home_summary(),
         "checkin": {"last": history[0] if history else None, "due_week": due_week,
                     "this_target": checkin.target_week(), "this_done": bool(checkin.get_checkin(checkin.target_week()))},
     }

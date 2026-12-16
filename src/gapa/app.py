@@ -366,6 +366,17 @@ def gym_data(gym_id: int) -> dict:
     return view
 
 
+@app.get("/api/gym/progress")
+def gym_progress(gym_id: int | None = None) -> dict:
+    """
+    Change in top weight per muscle group over the last 1-4 weeks, plus weekly sets.
+
+    :param gym_id: Only this gym, or every gym when empty
+    :return: Progress statistics
+    """
+    return gym.progress(gym_id)
+
+
 @app.post("/api/gym/exercises")
 def gym_exercise_add(e: gym.ExerciseIn) -> dict:
     """
@@ -459,14 +470,24 @@ def expenses_page() -> FileResponse:
 
 
 @app.get("/api/expenses")
-def expenses_month(month: str | None = Query(default=None, pattern=MONTH_RE)) -> dict:
+def expenses_period(month: str | None = Query(default=None, pattern=MONTH_RE),
+                    kind: str = Query(default="month", pattern="^(month|week)$"), anchor: str | None = None) -> dict:
     """
-    Expenses, categories and dashboard numbers for one month.
+    Expenses, categories and dashboard numbers for one month or week.
 
-    :param month: 'YYYY-MM', defaults to the current month
-    :return: Month data
+    :param month: 'YYYY-MM' (month view shortcut)
+    :param kind: 'month' or 'week'
+    :param anchor: Any ISO date inside the period, defaults to today
+    :return: Period data
     """
-    return expenses.month_view(month)
+    from datetime import date
+    if month and kind == "month":
+        return expenses.month_view(month)
+    try:
+        day = date.fromisoformat(anchor) if anchor else None
+    except ValueError:
+        raise HTTPException(400, "anchor must be YYYY-MM-DD")
+    return expenses.view(kind, day)
 
 
 @app.post("/api/expenses")

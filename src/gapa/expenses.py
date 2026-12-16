@@ -160,60 +160,57 @@ def delete(exp_id: int) -> bool:
         return conn.execute("DELETE FROM expenses WHERE id = ?", (exp_id,)).rowcount == 1
 
 
-def _bounds(month: str) -> tuple[dt.date, dt.date]:
+def _period(kind: str, anchor: dt.date) -> tuple[dt.date, dt.date, dt.date, dt.date]:
     """
-    First and last day of a month.
+    The month or week (Monday-Sunday) containing a day, and the one before it.
 
-    :param month: 'YYYY-MM'
-    :return: (first, last)
+    :param kind: 'month' or 'week'
+    :param anchor: Any day inside the period
+    :return: (first, last, previous first, previous last)
     """
-    y, m = map(int, month.split("-"))
-    return dt.date(y, m, 1), dt.date(y, m, calendar.monthrange(y, m)[1])
+    if kind == "week":
+        first = anchor - dt.timedelta(days=anchor.weekday())
+        return first, first + dt.timedelta(days=6), first - dt.timedelta(days=7), first - dt.timedelta(days=1)
+    first = anchor.replace(day=1)
+    last = first.replace(day=calendar.monthrange(first.year, first.month)[1])
+    prev_last = first - dt.timedelta(days=1)
+    return first, last, prev_last.replace(day=1), prev_last
 
 
-def _prev_month(month: str) -> str:
+def _rows(first: dt.date, last: dt.date) -> list[dict]:
     """
-    The month before.
+    Expenses between two days (inclusive), oldest first.
 
-    :param month: 'YYYY-MM'
-    :return: 'YYYY-MM'
-    """
-    first, _ = _bounds(month)
-    return (first - dt.timedelta(days=1)).strftime("%Y-%m")
-
-
-def _rows(month: str) -> list[dict]:
-    """
-    Expenses of a month, oldest first.
-
-    :param month: 'YYYY-MM'
+    :param first: First day
+    :param last: Last day
     :return: List of expense dictionaries
     """
     with db.connect() as conn:
         return [dict(r) for r in conn.execute(
-            "SELECT id, date, amount_cents, category_id, note FROM expenses WHERE substr(date, 1, 7) = ? ORDER BY date, id",
-            (month,))]
+            "SELECT id, date, amount_cents, category_id, note FROM expenses WHERE date BETWEEN ? AND ? ORDER BY date, id",
+            (first.isoformat(), last.isoformat()))]
 
 
-def month_view(month: str | None = None) -> dict:
+def view(kind: str = "month", anchor: dt.date | None = None) -> dict:
     """
-    Expenses and dashboard numbers for one month.
+    Expenses and dashboard numbers for one month or one week.
 
-    Average per day uses the days so far for the current month, every day for past months.
-    The comparison with last month uses the same number of days, so a half-finished month is fair.
+    Average per day uses the days so far for the current period, every day for past periods.
+    The comparison with the previous period uses the same number of days, so a half-finished period is fair.
 
-    :param month: 'YYYY-MM', defaults to the current month
+    :param kind: 'month' or 'week'
+    :param anchor: Any day inside the period, defaults to today
     :return: Dictionary with categories, expenses and summary
     """
     today = clock.today()
-    month = month or today.strftime("%Y-%m")
-    first, last = _bounds(month)
+    first, last, prev_first, prev_last = _period(kind, anchor or today)
     cats = categories()
-    rows = _rows(month)
+    rows = _rows(first, last)
     total = sum(r["amount_cents"] for r in rows)
+    length = (last - first).days + 1
 
     by_cat = {c["id"]: {"category_id": c["id"], "total_cents": 0, "count": 0, "budget_cents": c["budget_cents"]} for c in cats}
-    daily = {(first + dt.timedelta(days=i)).isoformat(): {} for i in range(last.day)}
+    daily = {(first + dt.timedelta(days=i)).isoformat(): {} for i in range(length)}
     for r in rows:
         b = by_cat.setdefault(r["category_id"], {"category_id": r["category_id"], "total_cents": 0, "count": 0, "budget_cents": None})
         b["total_cents"] += r["amount_cents"]
@@ -223,23 +220,28 @@ def month_view(month: str | None = None) -> dict:
     days = [{"date": d, "total_cents": sum(v.values()), "by_category": v} for d, v in daily.items()]
 
     if last < today:
-        days_counted = last.day
+        days_counted = length
     elif first > today:
         days_counted = 0
     else:
-        days_counted = today.day
+        days_counted = (today - first).days + 1
 
-    prev = _prev_month(month)
-    prev_rows = _rows(prev)
+    prev_rows = _rows(prev_first, prev_last)
     prev_total = sum(r["amount_cents"] for r in prev_rows)
-    if last < today:  # a finished month is compared with the whole previous month
+    if last < today:  # a finished period is compared with the whole previous one
         prev_same_days = prev_total
     else:
-        prev_same_days = sum(r["amount_cents"] for r in prev_rows if int(r["date"][8:]) <= days_counted)
-    current_so_far = sum(d["total_cents"] for d in days[:days_counted]) if days_counted else total
+        cut = (prev_first + dt.timedelta(days=days_counted - 1)).isoformat()
+        prev_same_days = sum(r["amount_cents"] for r in prev_rows if r["date"] <= cut) if days_counted else 0
+    if kind == "week":  # budgets are monthly: pro-rate them to a week
+        for b in by_cat.values():
+            if b["budget_cents"]:
+                b["budget_cents"] = round(b["budget_cents"] * 7 / 30.44)
 
+    budgets = [b["budget_cents"] for b in by_cat.values() if b["budget_cents"]]
     return {
-        "month": month, "today": today.isoformat(), "categories": cats, "expenses": rows,
+        "kind": kind, "start": first.isoformat(), "end": last.isoformat(), "month": first.strftime("%Y-%m"),
+        "today": today.isoformat(), "categories": cats, "expenses": rows,
         "summary": {
             "total_cents": total,
             "count": len(rows),
@@ -248,12 +250,45 @@ def month_view(month: str | None = None) -> dict:
             "days_counted": days_counted,
             "avg_per_day_cents": round(total / days_counted) if days_counted else None,
             "top_days": sorted((d for d in days if d["total_cents"]), key=lambda d: -d["total_cents"])[:3],
-            "prev_month": prev,
+            "prev_start": prev_first.isoformat(),
+            "prev_end": prev_last.isoformat(),
             "prev_total_cents": prev_total,
             "prev_same_days_cents": prev_same_days,
-            "same_days_cents": current_so_far,
-            "budget_total_cents": sum(c["budget_cents"] or 0 for c in cats) or None,
+            "same_days_cents": sum(d["total_cents"] for d in days[:days_counted]) if days_counted else total,
+            "budget_total_cents": sum(budgets) or None,
         },
+    }
+
+
+def month_view(month: str | None = None) -> dict:
+    """
+    Expenses and dashboard numbers for one month.
+
+    :param month: 'YYYY-MM', defaults to the current month
+    :return: See view()
+    """
+    return view("month", dt.date.fromisoformat(month + "-01") if month else None)
+
+
+def home_summary() -> dict:
+    """
+    Expense numbers for the Home page: today's expenses and this month at a glance.
+
+    :return: Dictionary for the Home expenses card
+    """
+    m = view("month")
+    today = m["today"]
+    s = m["summary"]
+    budgeted = [b for b in s["by_category"] if b["budget_cents"]]
+    return {
+        "today": today, "categories": m["categories"],
+        "today_items": [e for e in m["expenses"] if e["date"] == today],
+        "today_cents": next(d["total_cents"] for d in s["daily"] if d["date"] == today),
+        "month": m["month"], "month_cents": s["total_cents"], "avg_per_day_cents": s["avg_per_day_cents"],
+        "prev_same_days_cents": s["prev_same_days_cents"], "days_counted": s["days_counted"],
+        "top_categories": [b for b in s["by_category"] if b["total_cents"]][:3],
+        "budget_left_cents": sum(b["budget_cents"] - b["total_cents"] for b in budgeted) if budgeted else None,
+        "last7": s["daily"][max(0, s["days_counted"] - 7):s["days_counted"]],
     }
 
 
