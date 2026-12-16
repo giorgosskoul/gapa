@@ -1,15 +1,34 @@
-"""Periodic tasks run by `gapa tick` (every minute while the Mac is awake)."""
+"""
+Periodic tasks run by `gapa tick` every minute (launchd on the Mac, a systemd timer on the server).
 
-import subprocess
+Weekly jobs start at different moments:
+- on the Mac, when the laptop is opened or woken at the weekend;
+- on the server, which never sleeps, at fixed times: Saturday from 10:00 (Athens).
+"""
+
 from datetime import date, datetime, timedelta
 
-from gapa import clock, db, settings
+from gapa import clock, db, runtime, settings
 from gapa.notify import notify
 
-APP_URL = "http://127.0.0.1:8765"
+APP_URL = runtime.APP_URL
 KEY_WARN_DAYS = 7
 AWAKE_GAP = timedelta(minutes=10)  # no tick for this long => the Mac was asleep/off
 CHECKIN_MIN_INTERVAL = timedelta(hours=3)
+WEEKLY_HOUR = 10  # server: weekly jobs and check-in prompts start at 10:00 Athens
+
+
+def weekend_job_due(opened: bool) -> bool:
+    """
+    Whether this weekend's jobs (digest, papers) may start now.
+
+    :param opened: Whether the Mac was just opened/woken (ignored on the server)
+    :return: Mac: just opened. Server: Saturday from WEEKLY_HOUR, or Sunday (catch-up).
+    """
+    if runtime.ON_MAC:
+        return opened
+    now = clock.now()
+    return now.weekday() == 6 or (now.weekday() == 5 and now.hour >= WEEKLY_HOUR)
 
 
 def run_once(task: str, period: str) -> bool:
@@ -77,25 +96,33 @@ def pc_just_opened() -> bool:
 
 def prompt_weekly_checkin(opened: bool) -> None:
     """
-    On weekends (or Monday if snoozed), when the PC is opened, open the check-in page.
+    On weekends (or Monday if snoozed), ask for the weekly check-in.
 
-    :param opened: Whether the PC was just opened/woken
+    Mac: when the PC is opened (at most every 3 hours), and the page opens by itself.
+    Server: once a day at WEEKLY_HOUR, as a phone notification.
+
+    :param opened: Whether the PC was just opened/woken (ignored on the server)
     :return: None
     """
     from gapa import checkin
 
-    if not opened:
+    if runtime.ON_MAC and not opened:
+        return
+    if not runtime.ON_MAC and clock.now().hour < WEEKLY_HOUR:
         return
     week = checkin.should_prompt()
     if not week:
         return
-    last = db.kv_get("checkin_last_prompt")
-    if last and clock.now() - datetime.fromisoformat(last) < CHECKIN_MIN_INTERVAL:
+    if runtime.ON_MAC:
+        last = db.kv_get("checkin_last_prompt")
+        if last and clock.now() - datetime.fromisoformat(last) < CHECKIN_MIN_INTERVAL:
+            return
+        db.kv_set("checkin_last_prompt", clock.now().isoformat())
+    elif not run_once("checkin_prompt", clock.today().isoformat()):
         return
-    db.kv_set("checkin_last_prompt", clock.now().isoformat())
     url = f"{APP_URL}/checkin"
     notify("📝 GAPA: weekly check-in", "How was your week? Takes 1 minute.", url=url)
-    subprocess.run(["open", url], check=False)
+    runtime.open_url(url)
 
 
 def refresh_usage_data() -> None:
@@ -130,14 +157,15 @@ DIGEST_RETRY = timedelta(hours=3)
 
 def make_weekly_digest(opened: bool) -> None:
     """
-    On Fri-Sun, when the PC is opened, create this week's AI digest (if missing) and show it.
+    Create this week's AI digest (if missing) and show it: on the Mac when it is opened Fri-Sun,
+    on the server from Saturday WEEKLY_HOUR.
 
-    :param opened: Whether the PC was just opened/woken
+    :param opened: Whether the PC was just opened/woken (ignored on the server)
     :return: None
     """
     from gapa import digest
 
-    if not opened or clock.today().weekday() not in (4, 5, 6):
+    if not weekend_job_due(opened) or clock.today().weekday() not in (4, 5, 6):
         return
     week = clock.week_id()
     existing = digest.get(week)
@@ -154,7 +182,7 @@ def make_weekly_digest(opened: bool) -> None:
         f"{len(data['stories'])} stories · {len(data['glossary'])} new terms\n{usage.line()}",
         url=url,
     )
-    subprocess.run(["open", url], check=False)
+    runtime.open_url(url)
 
 
 PAPERS_RETRY = timedelta(hours=3)
@@ -162,14 +190,15 @@ PAPERS_RETRY = timedelta(hours=3)
 
 def make_weekly_papers(opened: bool) -> None:
     """
-    On Saturday or Sunday, when the PC is opened, pick this week's papers and send the summary batch.
+    Pick this week's papers and send the summary batch: on the Mac when it is opened Sat-Sun,
+    on the server from Saturday WEEKLY_HOUR.
 
-    :param opened: Whether the PC was just opened/woken
+    :param opened: Whether the PC was just opened/woken (ignored on the server)
     :return: None
     """
     from gapa import papers
 
-    if not opened or clock.today().weekday() < 5 or db.kv_get("papers_batch"):
+    if not weekend_job_due(opened) or clock.today().weekday() < 5 or db.kv_get("papers_batch"):
         return
     week = clock.week_id()
     with db.connect() as conn:

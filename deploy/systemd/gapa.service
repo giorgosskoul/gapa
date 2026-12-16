@@ -1,0 +1,43 @@
+# GAPA web app. Installed to /etc/systemd/system/ (see deploy/DEPLOY.md).
+# Listens only on the server's Tailscale address (GAPA_HOST in /etc/gapa/gapa.env), never on the public one.
+[Unit]
+Description=GAPA web app
+Wants=network-online.target
+After=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=gapa
+Group=gapa
+WorkingDirectory=/opt/gapa/app
+Environment=GAPA_DATA_DIR=/var/lib/gapa
+EnvironmentFile=/etc/gapa/gapa.env
+ExecStart=/opt/gapa/app/.venv/bin/gapa serve
+# Tailscale may come up a few seconds after boot: binding fails until then, so keep retrying
+Restart=always
+RestartSec=5
+StateDirectory=gapa
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening: the app can write only to /var/lib/gapa and cannot gain any privileges
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Run a gapa command on the server with the same user and settings as the service.
+# Installed as /usr/local/bin/gapa. Examples: `gapa test-api`, `gapa notify-test`, `gapa digest`.
+set -eu
+if [ "$(id -un)" != gapa ]; then
+    exec sudo -u gapa -- "$0" "$@"
+fi
+set -a
+. /etc/gapa/gapa.env
+set +a
+export GAPA_DATA_DIR=/var/lib/gapa
+cd /opt/gapa/app
+exec /opt/gapa/app/.venv/bin/gapa "$@"

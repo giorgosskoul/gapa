@@ -1,13 +1,30 @@
-"""Local web app served at http://127.0.0.1:8765."""
+"""Web app: http://127.0.0.1:8765 on the Mac, or the server's Tailscale address (see runtime.py)."""
 
+import hmac
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from gapa import appointments, ccusage, checkin, clock, db, digest, expenses, fx, gym, llm, papers, settings, today, usage
+from gapa import (
+    appointments,
+    ccusage,
+    checkin,
+    clock,
+    db,
+    digest,
+    expenses,
+    fx,
+    gym,
+    keystore,
+    llm,
+    papers,
+    settings,
+    today,
+    usage,
+)
 from gapa.appointments import AppointmentIn
 from gapa.checkin import CheckinIn, DiaryIn
 
@@ -258,6 +275,24 @@ def usage_data(kind: str = "week", anchor: str | None = None, currency: str = "E
     from datetime import date
 
     return usage.summary(kind, date.fromisoformat(anchor) if anchor else clock.today(), currency, source)
+
+
+@app.post("/api/cc-usage")
+def receive_cc_usage(body: ccusage.PushIn, authorization: str = Header(default="")) -> dict:
+    """
+    Store Claude Code usage pushed by the Mac (`gapa push-usage`); needs the shared push token.
+
+    :param body: Sessions and message rows
+    :param authorization: 'Bearer <token>' header
+    :return: Number of messages stored
+    """
+    token = keystore.get_secret(keystore.PUSH_TOKEN)
+    if not token:
+        raise HTTPException(404, "Usage push is not set up on this server")
+    if not hmac.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
+        raise HTTPException(401, "Wrong push token")
+    sessions = {sid: s.model_dump() for sid, s in body.sessions.items()}
+    return {"stored": ccusage.store(sessions, [list(m) for m in body.messages])}
 
 
 # ---------------- AI digest ----------------

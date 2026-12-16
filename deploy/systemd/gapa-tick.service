@@ -1,0 +1,39 @@
+# GAPA tick: run every minute by gapa-tick.timer. Installed to /etc/systemd/system/.
+[Unit]
+Description=GAPA periodic checks (reminders, bus strikes, weekly digest, papers)
+Wants=network-online.target
+After=network-online.target tailscaled.service
+
+[Service]
+Type=oneshot
+User=gapa
+Group=gapa
+WorkingDirectory=/opt/gapa/app
+Environment=GAPA_DATA_DIR=/var/lib/gapa
+EnvironmentFile=/etc/gapa/gapa.env
+ExecStart=/opt/gapa/app/.venv/bin/gapa tick
+# The weekly digest can take a few minutes; a new tick never starts while one is still running
+TimeoutStartSec=30min
+StateDirectory=gapa
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening: the app can write only to /var/lib/gapa and cannot gain any privileges
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+

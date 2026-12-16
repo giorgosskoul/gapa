@@ -1,4 +1,10 @@
-"""Install/uninstall the launchd agents that keep GAPA running."""
+"""
+Install/uninstall the launchd agents on the Mac.
+
+Two setups:
+- local (`gapa install`): the Mac runs the web app and the every-minute tick;
+- server (`gapa install-push`): the server runs GAPA, and the Mac only sends Claude Code usage to it every 5 minutes.
+"""
 
 import plistlib
 import subprocess
@@ -38,17 +44,22 @@ AGENTS = {
     # Every minute while awake: reminders, daily/weekly checks (also fires right after wake)
     "com.gapa.tick": _agent("com.gapa.tick", ["tick"], RunAtLoad=True, StartInterval=60),
 }
+PUSH_AGENTS = {
+    # Every 5 minutes while awake: send new Claude Code usage to the GAPA server
+    "com.gapa.push": _agent("com.gapa.push", ["push-usage"], RunAtLoad=True, StartInterval=300),
+}
 
 
-def install() -> None:
+def _load(agents: dict) -> None:
     """
-    Write the plists to ~/Library/LaunchAgents and (re)load them.
+    Write plists to ~/Library/LaunchAgents and (re)load them.
 
+    :param agents: {label: plist dictionary}
     :return: None
     """
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     LAUNCH_AGENTS.mkdir(parents=True, exist_ok=True)
-    for label, spec in AGENTS.items():
+    for label, spec in agents.items():
         path = LAUNCH_AGENTS / f"{label}.plist"
         subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
         path.write_bytes(plistlib.dumps(spec))
@@ -56,14 +67,45 @@ def install() -> None:
         print(f"loaded {label}")
 
 
-def uninstall() -> None:
+def _remove(agents: dict) -> None:
     """
-    Unload and remove the GAPA launchd agents.
+    Unload and delete plists (missing ones are skipped).
+
+    :param agents: {label: plist dictionary}
+    :return: None
+    """
+    for label in agents:
+        path = LAUNCH_AGENTS / f"{label}.plist"
+        if path.exists():
+            subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
+            path.unlink()
+            print(f"removed {label}")
+
+
+def install() -> None:
+    """
+    Local setup: run the web app and the tick on this Mac (removes the push agent).
 
     :return: None
     """
-    for label in AGENTS:
-        path = LAUNCH_AGENTS / f"{label}.plist"
-        subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
-        path.unlink(missing_ok=True)
-        print(f"removed {label}")
+    _remove(PUSH_AGENTS)
+    _load(AGENTS)
+
+
+def install_push() -> None:
+    """
+    Server setup: stop the local web app and tick, and only push Claude Code usage to the server.
+
+    :return: None
+    """
+    _remove(AGENTS)
+    _load(PUSH_AGENTS)
+
+
+def uninstall() -> None:
+    """
+    Unload and remove every GAPA launchd agent.
+
+    :return: None
+    """
+    _remove({**AGENTS, **PUSH_AGENTS})
