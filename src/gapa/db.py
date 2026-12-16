@@ -224,8 +224,19 @@ def kv_set(key: str, value: str) -> None:
 
 Migration = Callable[[sqlite3.Connection], None]
 
+
+def _v2_gym_phases(conn: sqlite3.Connection) -> None:
+    """Gym: training phase history (cut, bulk, maintain), one row per day it was changed."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS gym_phases ("
+        "date TEXT PRIMARY KEY, "  # ISO date the phase started
+        "phase TEXT NOT NULL, "  # cut, bulk or maintain
+        "created_at TEXT NOT NULL)"
+    )
+
+
 # Migration i (0-based) upgrades the database from version i + 1 to version i + 2. Append only; never edit or remove.
-MIGRATIONS: list[Migration] = []
+MIGRATIONS: list[Migration] = [_v2_gym_phases]
 
 SCHEMA_VERSION = 1 + len(MIGRATIONS)
 

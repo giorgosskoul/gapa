@@ -190,3 +190,29 @@ def test_deleting_a_gym_removes_everything_of_it(client):
         assert conn.execute("SELECT COUNT(*) FROM gym_sessions").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM gym_sets").fetchone()[0] == 1
     assert client.get(f"/api/gym/gyms/{other}").status_code == 404
+
+
+def test_phase_history(client, monkeypatch):
+    from datetime import datetime
+
+    from conftest import set_now
+
+    from gapa import clock
+
+    assert client.get("/api/gym/phase").json()["current"] is None
+    assert client.put("/api/gym/phase", json={"phase": "fat"}).status_code == 422
+
+    p = client.put("/api/gym/phase", json={"phase": "bulk"}).json()
+    assert p["current"] == {"phase": "bulk", "since": TODAY}
+    p = client.put("/api/gym/phase", json={"phase": "cut"}).json()  # same day: replaces, no new row
+    assert p["history"] == [{"phase": "cut", "since": TODAY}]
+
+    set_now(monkeypatch, datetime(2027, 2, 1, 9, 0, tzinfo=clock.TZ))
+    assert client.put("/api/gym/phase", json={"phase": "cut"}).json()["history"] == [{"phase": "cut", "since": TODAY}]
+    client.put("/api/gym/phase", json={"phase": "maintain"})
+    p = client.get("/api/gym/phase").json()
+    assert p["current"] == {"phase": "maintain", "since": "2027-02-01"}
+    assert [h["phase"] for h in p["history"]] == ["maintain", "cut"]
+
+    p = client.put("/api/gym/phase", json={"phase": "cut"}).json()  # changed back the same day: as if never changed
+    assert p["history"] == [{"phase": "cut", "since": TODAY}]

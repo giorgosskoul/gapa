@@ -326,6 +326,10 @@ but keeps its history.
 group's change is the average over its exercises, shown with how many of them went up. Bodyweight
 exercises (0 kg) are left out. The Home page shows the 4-week change for every gym together.
 
+**Phase** (`gym_phases`, `/api/gym/phase`): a small Cut / Bulk / Maintain switch at the top of the
+page, the same for every gym. Each change adds a row with the day it started, so the history stays
+(hover the switch to see it). Changing it twice in one day keeps only the last choice.
+
 ### Expenses (`expenses.py`)
 
 Amounts are whole cents (integers), so totals never drift from rounding. Categories live in their

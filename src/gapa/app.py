@@ -344,6 +344,27 @@ def gym_list() -> dict:
     return {"gyms": gym.list_gyms()}
 
 
+@app.get("/api/gym/phase")
+def gym_phase() -> dict:
+    """
+    The current training phase (cut, bulk, maintain) and its history.
+
+    :return: Phase data
+    """
+    return gym.phase_view()
+
+
+@app.put("/api/gym/phase")
+def gym_phase_set(p: gym.PhaseIn) -> dict:
+    """
+    Change the training phase from today on.
+
+    :param p: The new phase
+    :return: Phase data afterwards
+    """
+    return gym.set_phase(p.phase)
+
+
 @app.post("/api/gym/gyms")
 def gym_create(g: gym.NameIn) -> dict:
     """
