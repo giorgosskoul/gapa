@@ -8,8 +8,7 @@ from bisect import bisect_right
 from gapa import clock, db
 
 FALLBACK_USD_TO_EUR = 0.92
-SOURCES = ["https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR",
-           "https://api.frankfurter.app/latest?from=USD&to=EUR"]
+SOURCES = ["https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR", "https://api.frankfurter.app/latest?from=USD&to=EUR"]
 
 
 def refresh() -> float | None:

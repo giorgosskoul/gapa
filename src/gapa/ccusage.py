@@ -75,19 +75,34 @@ def import_logs(force: bool = False) -> int:
                 conn.execute(
                     "INSERT INTO cc_sessions (session_id, project, title) VALUES (?, ?, ?) ON CONFLICT(session_id)"
                     " DO UPDATE SET title = COALESCE(excluded.title, cc_sessions.title)",
-                    (sid, info["project"], info["title"]))
+                    (sid, info["project"], info["title"]),
+                )
             for msg_id, (sid, ts, model, u) in msgs.items():
                 cw = u.get("cache_creation") or {}
                 w1h = cw.get("ephemeral_1h_input_tokens", 0) or 0
                 w5 = cw.get("ephemeral_5m_input_tokens", 0) if cw else (u.get("cache_creation_input_tokens") or 0)
                 searches = (u.get("server_tool_use") or {}).get("web_search_requests", 0) or 0
-                inp, out, cr = u.get("input_tokens", 0) or 0, u.get("output_tokens", 0) or 0, \
-                    u.get("cache_read_input_tokens", 0) or 0
+                inp, out, cr = (
+                    u.get("input_tokens", 0) or 0,
+                    u.get("output_tokens", 0) or 0,
+                    u.get("cache_read_input_tokens", 0) or 0,
+                )
                 local = datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone(clock.TZ)
                 conn.execute(
                     "INSERT OR REPLACE INTO cc_messages VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (msg_id, sid, local.isoformat(timespec="seconds"), model, inp, out, cr, w5 + w1h, searches,
-                     cost_usd(model, inp, out, cr, w5, w1h, searches)))
+                    (
+                        msg_id,
+                        sid,
+                        local.isoformat(timespec="seconds"),
+                        model,
+                        inp,
+                        out,
+                        cr,
+                        w5 + w1h,
+                        searches,
+                        cost_usd(model, inp, out, cr, w5, w1h, searches),
+                    ),
+                )
                 count += 1
         db.kv_set(key, sig)
     return count

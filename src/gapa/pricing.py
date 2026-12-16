@@ -18,8 +18,12 @@ PRICES_USD_PER_MTOK: dict[str, dict[str, float]] = {
     "claude-haiku-4-5": {"input": 1.00, "output": 5.00, "cache_read": 0.10},
 }
 # Used for unknown versions of a known family (e.g. a future 'claude-sonnet-6')
-FAMILY_FALLBACK = {"fable": "claude-fable-5-2", "opus": "claude-opus-5-5",
-                   "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
+FAMILY_FALLBACK = {
+    "fable": "claude-fable-5-2",
+    "opus": "claude-opus-5-5",
+    "sonnet": "claude-sonnet-5-5",
+    "haiku": "claude-haiku-5-5",
+}
 WEB_SEARCH_USD_PER_SEARCH = 0.01
 
 
@@ -38,8 +42,15 @@ def prices_for(model: str) -> dict[str, float] | None:
     return None
 
 
-def cost_usd(model: str, input_tok: int, output_tok: int, cache_read_tok: int = 0,
-             cache_write_5m_tok: int = 0, cache_write_1h_tok: int = 0, web_searches: int = 0) -> float:
+def cost_usd(
+    model: str,
+    input_tok: int,
+    output_tok: int,
+    cache_read_tok: int = 0,
+    cache_write_5m_tok: int = 0,
+    cache_write_1h_tok: int = 0,
+    web_searches: int = 0,
+) -> float:
     """
     Compute the USD cost of one API call (or one Claude Code message).
 
@@ -55,8 +66,13 @@ def cost_usd(model: str, input_tok: int, output_tok: int, cache_read_tok: int = 
     p = prices_for(model)
     if p is None:
         return 0.0
-    tokens = (input_tok * p["input"] + output_tok * p["output"] + cache_read_tok * p["cache_read"]
-              + cache_write_5m_tok * p["input"] * 1.25 + cache_write_1h_tok * p["input"] * 2)
+    tokens = (
+        input_tok * p["input"]
+        + output_tok * p["output"]
+        + cache_read_tok * p["cache_read"]
+        + cache_write_5m_tok * p["input"] * 1.25
+        + cache_write_1h_tok * p["input"] * 2
+    )
     return tokens / 1_000_000 + web_searches * WEB_SEARCH_USD_PER_SEARCH
 
 

@@ -135,6 +135,7 @@ def delete_appointment(appt_id: int) -> dict:
 
 # ---------------- Weekly check-in & diary ----------------
 
+
 @app.get("/checkin")
 def checkin_page() -> FileResponse:
     """
@@ -156,8 +157,10 @@ def checkin_state(week_id: str | None = None) -> dict:
     week = week_id or checkin.target_week()
     history = checkin.list_checkins()
     return {
-        "week_id": week, "week_range": checkin.week_range(week),
-        "answers": checkin.get_checkin(week), "diary": checkin.get_diary(week),
+        "week_id": week,
+        "week_range": checkin.week_range(week),
+        "answers": checkin.get_checkin(week),
+        "diary": checkin.get_diary(week),
         "locations": checkin.known_locations(),
         "last_location": history[0]["main_location"] if history else None,
         "history": history,
@@ -219,11 +222,13 @@ def checkins_export() -> PlainTextResponse:
 
     :return: CSV response
     """
-    return PlainTextResponse(checkin.checkins_csv(), media_type="text/csv",
-                             headers={"Content-Disposition": "attachment; filename=gapa_checkins.csv"})
+    return PlainTextResponse(
+        checkin.checkins_csv(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=gapa_checkins.csv"}
+    )
 
 
 # ---------------- Usage dashboard ----------------
+
 
 @app.get("/usage")
 def usage_page() -> FileResponse:
@@ -246,16 +251,17 @@ def usage_data(kind: str = "week", anchor: str | None = None, currency: str = "E
     :param source: 'all', 'gapa' or 'claude_code'
     :return: Usage summary
     """
-    if kind not in ("day", "week", "month") or currency not in ("EUR", "USD") \
-            or source not in ("all", "gapa", "claude_code"):
+    if kind not in ("day", "week", "month") or currency not in ("EUR", "USD") or source not in ("all", "gapa", "claude_code"):
         raise HTTPException(400, "Invalid filter")
     ccusage.import_logs()
     fx.refresh()
     from datetime import date
+
     return usage.summary(kind, date.fromisoformat(anchor) if anchor else clock.today(), currency, source)
 
 
 # ---------------- AI digest ----------------
+
 
 @app.get("/digest")
 def digest_page() -> FileResponse:
@@ -281,6 +287,7 @@ def digest_data(week_id: str | None = None) -> dict:
 
 
 # ---------------- Gym tracker ----------------
+
 
 @app.get("/gym")
 def gym_page() -> FileResponse:
@@ -470,8 +477,11 @@ def expenses_page() -> FileResponse:
 
 
 @app.get("/api/expenses")
-def expenses_period(month: str | None = Query(default=None, pattern=MONTH_RE),
-                    kind: str = Query(default="month", pattern="^(month|week)$"), anchor: str | None = None) -> dict:
+def expenses_period(
+    month: str | None = Query(default=None, pattern=MONTH_RE),
+    kind: str = Query(default="month", pattern="^(month|week)$"),
+    anchor: str | None = None,
+) -> dict:
     """
     Expenses, categories and dashboard numbers for one month or week.
 
@@ -481,12 +491,13 @@ def expenses_period(month: str | None = Query(default=None, pattern=MONTH_RE),
     :return: Period data
     """
     from datetime import date
+
     if month and kind == "month":
         return expenses.month_view(month)
     try:
         day = date.fromisoformat(anchor) if anchor else None
     except ValueError:
-        raise HTTPException(400, "anchor must be YYYY-MM-DD")
+        raise HTTPException(400, "anchor must be YYYY-MM-DD") from None
     return expenses.view(kind, day)
 
 
@@ -543,8 +554,9 @@ def expenses_export(month: str | None = Query(default=None, pattern=MONTH_RE)) -
     :return: CSV response
     """
     name = f"gapa_expenses_{month}.csv" if month else "gapa_expenses.csv"
-    return PlainTextResponse(expenses.to_csv(month), media_type="text/csv",
-                             headers={"Content-Disposition": f"attachment; filename={name}"})
+    return PlainTextResponse(
+        expenses.to_csv(month), media_type="text/csv", headers={"Content-Disposition": f"attachment; filename={name}"}
+    )
 
 
 @app.post("/api/expense-categories")
@@ -587,6 +599,7 @@ def category_delete(cat_id: int) -> dict:
 
 
 # ---------------- AI papers ----------------
+
 
 @app.get("/papers")
 def papers_page() -> FileResponse:
@@ -637,9 +650,16 @@ def papers_list() -> dict:
     :return: Dictionary with papers, job and review count
     """
     _poll_papers()
-    return {"papers": papers.list_papers(), "job": {**papers.job_state(), "starting": bool(db.kv_get("papers_starting")),
-                                                     "error": db.kv_get("papers_last_error") or None},
-            "reviews_due": len(papers.due_reviews()), "week_id": clock.week_id()}
+    return {
+        "papers": papers.list_papers(),
+        "job": {
+            **papers.job_state(),
+            "starting": bool(db.kv_get("papers_starting")),
+            "error": db.kv_get("papers_last_error") or None,
+        },
+        "reviews_due": len(papers.due_reviews()),
+        "week_id": clock.week_id(),
+    }
 
 
 @app.post("/api/papers/run")
@@ -706,7 +726,7 @@ def papers_quiz(arxiv_id: str) -> dict:
     try:
         q = papers.get_or_make_quiz(arxiv_id)
     except Exception as exc:
-        raise HTTPException(502, f"Could not make the quiz: {exc}")
+        raise HTTPException(502, f"Could not make the quiz: {exc}") from exc
     if q is None:
         raise HTTPException(404, "Paper not found or not summarized yet")
     return q
@@ -724,7 +744,7 @@ def papers_quiz_submit(arxiv_id: str, a: papers.QuizAnswers) -> dict:
     try:
         r = papers.submit_quiz(arxiv_id, a)
     except Exception as exc:
-        raise HTTPException(502, f"Could not mark the quiz: {exc}")
+        raise HTTPException(502, f"Could not mark the quiz: {exc}") from exc
     if r is None:
         raise HTTPException(404, "No quiz for this paper yet")
     return r

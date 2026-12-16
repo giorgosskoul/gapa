@@ -25,6 +25,8 @@ def notify(title: str, message: str, url: str | None = None, sound: bool = True)
         subprocess.run(cmd, check=True, capture_output=True)
     except (FileNotFoundError, subprocess.CalledProcessError):
         # Fallback: built-in AppleScript notification (not clickable)
-        safe = lambda s: s.replace("\\", "\\\\").replace('"', '\\"')
+        def safe(s: str) -> str:
+            return s.replace("\\", "\\\\").replace('"', '\\"')
+
         script = f'display notification "{safe(message)}" with title "{safe(title)}"'
         subprocess.run(["osascript", "-e", script], check=False)

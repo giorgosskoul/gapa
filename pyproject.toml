@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.21.0",
+    "defusedxml>=0.7.1",
     "fastapi>=0.168.1",
     "keyring>=25.7.0",
     "uvicorn>=0.57.0",
@@ -20,6 +21,32 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "pip-audit>=2.10.1",
     "playwright>=1.66.0",
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
 ]
+
+[tool.ruff]
+line-length = 130
+target-version = "py312"
+
+[tool.ruff.lint]
+# pyflakes, pycodestyle, import order, bugbear, modern-Python upgrades, bandit (security)
+select = ["F", "E", "W", "I", "B", "UP", "S"]
+ignore = [
+    "S101",  # assert is fine in tests and scripts
+    "S310",  # urlopen is used on fixed https URLs only
+    "S603", "S607",  # subprocess calls use fixed arguments (launchctl, osascript)
+    "S608",  # SQL is built from fixed column names; values always go through ? placeholders
+    "E501",  # line length is left to the formatter
+    "S110", "S112",  # best-effort web fetches skip a failing feed or item on purpose
+    "B008",  # FastAPI's Query()/Depends() in defaults is the intended pattern
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"scripts/*" = ["S311"]  # demo data uses a seeded random generator on purpose
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

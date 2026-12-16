@@ -46,8 +46,10 @@ def ensure_categories() -> None:
     """
     with db.connect() as conn:
         if not conn.execute("SELECT 1 FROM expense_categories LIMIT 1").fetchone():
-            conn.executemany("INSERT INTO expense_categories (name, description, emoji, color, position) "
-                             "VALUES (?, ?, ?, ?, ?)", [(*c, i) for i, c in enumerate(DEFAULT_CATEGORIES)])
+            conn.executemany(
+                "INSERT INTO expense_categories (name, description, emoji, color, position) VALUES (?, ?, ?, ?, ?)",
+                [(*c, i) for i, c in enumerate(DEFAULT_CATEGORIES)],
+            )
 
 
 def categories() -> list[dict]:
@@ -58,8 +60,12 @@ def categories() -> list[dict]:
     """
     ensure_categories()
     with db.connect() as conn:
-        return [dict(r) for r in conn.execute("SELECT id, name, description, emoji, color, budget_cents "
-                                              "FROM expense_categories ORDER BY position, id")]
+        return [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, name, description, emoji, color, budget_cents FROM expense_categories ORDER BY position, id"
+            )
+        ]
 
 
 def create_category(c: CategoryIn) -> dict:
@@ -71,8 +77,10 @@ def create_category(c: CategoryIn) -> dict:
     """
     with db.connect() as conn:
         pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM expense_categories").fetchone()[0]
-        cur = conn.execute("INSERT INTO expense_categories (name, description, emoji, color, position, budget_cents) "
-                           "VALUES (?, ?, ?, ?, ?, ?)", (c.name, c.description, c.emoji, c.color, pos, c.budget_cents))
+        cur = conn.execute(
+            "INSERT INTO expense_categories (name, description, emoji, color, position, budget_cents) VALUES (?, ?, ?, ?, ?, ?)",
+            (c.name, c.description, c.emoji, c.color, pos, c.budget_cents),
+        )
     return {"id": cur.lastrowid, **c.model_dump()}
 
 
@@ -85,9 +93,13 @@ def update_category(cat_id: int, c: CategoryIn) -> bool:
     :return: True if it exists
     """
     with db.connect() as conn:
-        return conn.execute("UPDATE expense_categories SET name = ?, description = ?, emoji = ?, color = ?, "
-                            "budget_cents = ? WHERE id = ?",
-                            (c.name, c.description, c.emoji, c.color, c.budget_cents, cat_id)).rowcount == 1
+        return (
+            conn.execute(
+                "UPDATE expense_categories SET name = ?, description = ?, emoji = ?, color = ?, budget_cents = ? WHERE id = ?",
+                (c.name, c.description, c.emoji, c.color, c.budget_cents, cat_id),
+            ).rowcount
+            == 1
+        )
 
 
 def delete_category(cat_id: int) -> str | None:
@@ -127,9 +139,16 @@ def add(e: ExpenseIn) -> dict | None:
     with db.connect() as conn:
         if not _category_exists(conn, e.category_id):
             return None
-        cur = conn.execute("INSERT INTO expenses (date, amount_cents, category_id, note, created_at) VALUES (?, ?, ?, ?, ?)",
-                           (e.date.isoformat(), e.amount_cents, e.category_id, (e.note or "").strip() or None,
-                            clock.now().isoformat(timespec="seconds")))
+        cur = conn.execute(
+            "INSERT INTO expenses (date, amount_cents, category_id, note, created_at) VALUES (?, ?, ?, ?, ?)",
+            (
+                e.date.isoformat(),
+                e.amount_cents,
+                e.category_id,
+                (e.note or "").strip() or None,
+                clock.now().isoformat(timespec="seconds"),
+            ),
+        )
     return {"id": cur.lastrowid, **e.model_dump(mode="json")}
 
 
@@ -144,9 +163,13 @@ def update(exp_id: int, e: ExpenseIn) -> bool | None:
     with db.connect() as conn:
         if not _category_exists(conn, e.category_id):
             return None
-        return conn.execute("UPDATE expenses SET date = ?, amount_cents = ?, category_id = ?, note = ? WHERE id = ?",
-                            (e.date.isoformat(), e.amount_cents, e.category_id, (e.note or "").strip() or None,
-                             exp_id)).rowcount == 1
+        return (
+            conn.execute(
+                "UPDATE expenses SET date = ?, amount_cents = ?, category_id = ?, note = ? WHERE id = ?",
+                (e.date.isoformat(), e.amount_cents, e.category_id, (e.note or "").strip() or None, exp_id),
+            ).rowcount
+            == 1
+        )
 
 
 def delete(exp_id: int) -> bool:
@@ -186,9 +209,13 @@ def _rows(first: dt.date, last: dt.date) -> list[dict]:
     :return: List of expense dictionaries
     """
     with db.connect() as conn:
-        return [dict(r) for r in conn.execute(
-            "SELECT id, date, amount_cents, category_id, note FROM expenses WHERE date BETWEEN ? AND ? ORDER BY date, id",
-            (first.isoformat(), last.isoformat()))]
+        return [
+            dict(r)
+            for r in conn.execute(
+                "SELECT id, date, amount_cents, category_id, note FROM expenses WHERE date BETWEEN ? AND ? ORDER BY date, id",
+                (first.isoformat(), last.isoformat()),
+            )
+        ]
 
 
 def view(kind: str = "month", anchor: dt.date | None = None) -> dict:
@@ -212,7 +239,9 @@ def view(kind: str = "month", anchor: dt.date | None = None) -> dict:
     by_cat = {c["id"]: {"category_id": c["id"], "total_cents": 0, "count": 0, "budget_cents": c["budget_cents"]} for c in cats}
     daily = {(first + dt.timedelta(days=i)).isoformat(): {} for i in range(length)}
     for r in rows:
-        b = by_cat.setdefault(r["category_id"], {"category_id": r["category_id"], "total_cents": 0, "count": 0, "budget_cents": None})
+        b = by_cat.setdefault(
+            r["category_id"], {"category_id": r["category_id"], "total_cents": 0, "count": 0, "budget_cents": None}
+        )
         b["total_cents"] += r["amount_cents"]
         b["count"] += 1
         day = daily[r["date"]]
@@ -240,8 +269,13 @@ def view(kind: str = "month", anchor: dt.date | None = None) -> dict:
 
     budgets = [b["budget_cents"] for b in by_cat.values() if b["budget_cents"]]
     return {
-        "kind": kind, "start": first.isoformat(), "end": last.isoformat(), "month": first.strftime("%Y-%m"),
-        "today": today.isoformat(), "categories": cats, "expenses": rows,
+        "kind": kind,
+        "start": first.isoformat(),
+        "end": last.isoformat(),
+        "month": first.strftime("%Y-%m"),
+        "today": today.isoformat(),
+        "categories": cats,
+        "expenses": rows,
         "summary": {
             "total_cents": total,
             "count": len(rows),
@@ -281,14 +315,18 @@ def home_summary() -> dict:
     s = m["summary"]
     budgeted = [b for b in s["by_category"] if b["budget_cents"]]
     return {
-        "today": today, "categories": m["categories"],
+        "today": today,
+        "categories": m["categories"],
         "today_items": [e for e in m["expenses"] if e["date"] == today],
         "today_cents": next(d["total_cents"] for d in s["daily"] if d["date"] == today),
-        "month": m["month"], "month_cents": s["total_cents"], "avg_per_day_cents": s["avg_per_day_cents"],
-        "prev_same_days_cents": s["prev_same_days_cents"], "days_counted": s["days_counted"],
+        "month": m["month"],
+        "month_cents": s["total_cents"],
+        "avg_per_day_cents": s["avg_per_day_cents"],
+        "prev_same_days_cents": s["prev_same_days_cents"],
+        "days_counted": s["days_counted"],
         "top_categories": [b for b in s["by_category"] if b["total_cents"]][:3],
         "budget_left_cents": sum(b["budget_cents"] - b["total_cents"] for b in budgeted) if budgeted else None,
-        "last7": s["daily"][max(0, s["days_counted"] - 7):s["days_counted"]],
+        "last7": s["daily"][max(0, s["days_counted"] - 7) : s["days_counted"]],
     }
 
 
@@ -300,10 +338,13 @@ def to_csv(month: str | None = None) -> str:
     :return: CSV text
     """
     with db.connect() as conn:
-        q = ("SELECT e.date, c.name category, e.amount_cents, e.note FROM expenses e "
-             "LEFT JOIN expense_categories c ON c.id = e.category_id")
-        rows = conn.execute(q + (" WHERE substr(e.date, 1, 7) = ?" if month else "") + " ORDER BY e.date, e.id",
-                            (month,) if month else ()).fetchall()
+        q = (
+            "SELECT e.date, c.name category, e.amount_cents, e.note FROM expenses e "
+            "LEFT JOIN expense_categories c ON c.id = e.category_id"
+        )
+        rows = conn.execute(
+            q + (" WHERE substr(e.date, 1, 7) = ?" if month else "") + " ORDER BY e.date, e.id", (month,) if month else ()
+        ).fetchall()
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["date", "category", "amount_eur", "note"])

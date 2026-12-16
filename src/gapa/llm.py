@@ -104,11 +104,20 @@ def record(job: str, resp: anthropic.types.Message, price_factor: float = 1.0) -
         conn.execute(
             "INSERT INTO api_usage (ts, job, model, input_tok, output_tok, cache_read_tok, cache_write_tok,"
             " web_searches, cost_usd) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (now.isoformat(timespec="seconds"), job, resp.model, u.input_tokens, u.output_tokens,
-             u.cache_read_input_tokens or 0, w5 + w1h, searches, usd))
+            (
+                now.isoformat(timespec="seconds"),
+                job,
+                resp.model,
+                u.input_tokens,
+                u.output_tokens,
+                u.cache_read_input_tokens or 0,
+                w5 + w1h,
+                searches,
+                usd,
+            ),
+        )
     eur = Converter().to_eur(usd, now.date().isoformat())
-    return CallUsage(resp.model, u.input_tokens, u.output_tokens, u.cache_read_input_tokens or 0,
-                     w5 + w1h, searches, usd, eur)
+    return CallUsage(resp.model, u.input_tokens, u.output_tokens, u.cache_read_input_tokens or 0, w5 + w1h, searches, usd, eur)
 
 
 def credit_status() -> dict:
@@ -123,8 +132,12 @@ def credit_status() -> dict:
         rows = conn.execute("SELECT substr(ts, 1, 10) d, SUM(cost_usd) usd FROM api_usage GROUP BY d").fetchall()
     spent = sum(conv.to_eur(r["usd"], r["d"]) for r in rows)
     loaded = float(s["credit_loaded_eur"])
-    return {"loaded_eur": loaded, "spent_eur": spent, "remaining_eur": loaded - spent,
-            "warn_below_eur": float(s["low_credit_warn_eur"])}
+    return {
+        "loaded_eur": loaded,
+        "spent_eur": spent,
+        "remaining_eur": loaded - spent,
+        "warn_below_eur": float(s["low_credit_warn_eur"]),
+    }
 
 
 def check_credit() -> None:
@@ -140,6 +153,9 @@ def check_credit() -> None:
     if db.kv_get(flag):
         return
     db.kv_set(flag, "1")
-    notify("💳 GAPA: API credit low",
-           f"About €{max(c['remaining_eur'], 0):.2f} left of €{c['loaded_eur']:.2f}. Top up at platform.claude.com, "
-           "then run: gapa topup <euros>", url="https://platform.claude.com/settings/billing")
+    notify(
+        "💳 GAPA: API credit low",
+        f"About €{max(c['remaining_eur'], 0):.2f} left of €{c['loaded_eur']:.2f}. Top up at platform.claude.com, "
+        "then run: gapa topup <euros>",
+        url="https://platform.claude.com/settings/billing",
+    )

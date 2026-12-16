@@ -45,8 +45,9 @@ def _bus() -> dict:
     month = now.strftime("%Y-%m")
     with db.connect() as conn:
         last = conn.execute("SELECT * FROM bus_checks ORDER BY id DESC LIMIT 1").fetchone()
-        stats = conn.execute("SELECT COUNT(*) n, COALESCE(SUM(found), 0) found FROM bus_checks WHERE substr(ts,1,7) = ?",
-                             (month,)).fetchone()
+        stats = conn.execute(
+            "SELECT COUNT(*) n, COALESCE(SUM(found), 0) found FROM bus_checks WHERE substr(ts,1,7) = ?", (month,)
+        ).fetchone()
     latest = None
     if last:
         latest = {**json.loads(last["summary"]), "checked_at": last["ts"], "found": bool(last["found"])}
@@ -63,8 +64,11 @@ def summary() -> dict:
     today = now.date()
     start = today.isoformat()
     end = (today + timedelta(days=2)).isoformat()
-    agenda = [e for e in appointments.list_between(start, end)
-              if (e["end"] or e["start"]) >= now.strftime("%Y-%m-%dT%H:%M") or e["allDay"]]
+    agenda = [
+        e
+        for e in appointments.list_between(start, end)
+        if (e["end"] or e["start"]) >= now.strftime("%Y-%m-%dT%H:%M") or e["allDay"]
+    ]
 
     week = usage.summary("week", today)
     latest_digest = next((digest.get(w) for w in digest.weeks()), None)
@@ -76,16 +80,23 @@ def summary() -> dict:
         "agenda": agenda,
         "bus": _bus(),
         "usage": {
-            "title": week["title"], "totals": week["totals"],
+            "title": week["title"],
+            "totals": week["totals"],
             "days": [{"label": b["label"], "cost": sum(b["values"].values())} for b in week["buckets"]],
         },
-        "digest": latest_digest and {
-            "week_id": latest_digest["week_id"], "sentence": latest_digest["week_in_one_sentence"],
+        "digest": latest_digest
+        and {
+            "week_id": latest_digest["week_id"],
+            "sentence": latest_digest["week_in_one_sentence"],
             "stories": [s["title"] for s in latest_digest["stories"][:3]],
             "terms": [g["term"] for g in latest_digest["glossary"]],
         },
         "gym": gym.home_summary(),
         "expenses": expenses.home_summary(),
-        "checkin": {"last": history[0] if history else None, "due_week": due_week,
-                    "this_target": checkin.target_week(), "this_done": bool(checkin.get_checkin(checkin.target_week()))},
+        "checkin": {
+            "last": history[0] if history else None,
+            "due_week": due_week,
+            "this_target": checkin.target_week(),
+            "this_done": bool(checkin.get_checkin(checkin.target_week())),
+        },
     }

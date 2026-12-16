@@ -8,14 +8,21 @@ from pydantic import BaseModel, Field
 
 from gapa import clock, db
 
-MUSCLES = [("chest", "Chest"), ("shoulders", "Shoulders"), ("triceps", "Triceps"), ("back", "Back"),
-           ("biceps", "Biceps"), ("legs", "Legs"), ("abs", "Abs")]
+MUSCLES = [
+    ("chest", "Chest"),
+    ("shoulders", "Shoulders"),
+    ("triceps", "Triceps"),
+    ("back", "Back"),
+    ("biceps", "Biceps"),
+    ("legs", "Legs"),
+    ("abs", "Abs"),
+]
 EMOJI = {"chest": "🏋️", "shoulders": "🤸", "triceps": "🔱", "back": "🐢", "biceps": "💪", "legs": "🦵", "abs": "🍫"}
 PROGRESS_WEEKS = 4
 Muscle = Literal["chest", "shoulders", "triceps", "back", "biceps", "legs", "abs"]
 DEFAULT_GYM = "Alter-Life-Ampelokipi-Athens"
-STALE_DAYS = 14          # "not trained in 2 weeks" hint
-TREND_POINTS = 12        # sessions shown in the per-exercise progress chart
+STALE_DAYS = 14  # "not trained in 2 weeks" hint
+TREND_POINTS = 12  # sessions shown in the per-exercise progress chart
 
 
 class NameIn(BaseModel):
@@ -101,10 +108,12 @@ def delete_gym(gym_id: int) -> bool:
     :return: True if the gym existed
     """
     with db.connect() as conn:
-        conn.execute("DELETE FROM gym_sets WHERE session_id IN (SELECT s.id FROM gym_sessions s "
-                     "JOIN gym_exercises e ON e.id = s.exercise_id WHERE e.gym_id = ?)", (gym_id,))
-        conn.execute("DELETE FROM gym_sessions WHERE exercise_id IN (SELECT id FROM gym_exercises WHERE gym_id = ?)",
-                     (gym_id,))
+        conn.execute(
+            "DELETE FROM gym_sets WHERE session_id IN (SELECT s.id FROM gym_sessions s "
+            "JOIN gym_exercises e ON e.id = s.exercise_id WHERE e.gym_id = ?)",
+            (gym_id,),
+        )
+        conn.execute("DELETE FROM gym_sessions WHERE exercise_id IN (SELECT id FROM gym_exercises WHERE gym_id = ?)", (gym_id,))
         conn.execute("DELETE FROM gym_exercises WHERE gym_id = ?", (gym_id,))
         return conn.execute("DELETE FROM gyms WHERE id = ?", (gym_id,)).rowcount == 1
 
@@ -118,14 +127,19 @@ def copy_exercises(dst_gym: int, src_gym: int) -> int:
     :return: Number of exercises added
     """
     with db.connect() as conn:
-        have = {(r["muscle"], r["name"].lower()) for r in
-                conn.execute("SELECT muscle, name FROM gym_exercises WHERE gym_id = ? AND archived = 0", (dst_gym,))}
+        have = {
+            (r["muscle"], r["name"].lower())
+            for r in conn.execute("SELECT muscle, name FROM gym_exercises WHERE gym_id = ? AND archived = 0", (dst_gym,))
+        }
         added = 0
-        for r in conn.execute("SELECT muscle, name, position FROM gym_exercises WHERE gym_id = ? AND archived = 0 "
-                              "ORDER BY position, id", (src_gym,)).fetchall():
+        for r in conn.execute(
+            "SELECT muscle, name, position FROM gym_exercises WHERE gym_id = ? AND archived = 0 ORDER BY position, id", (src_gym,)
+        ).fetchall():
             if (r["muscle"], r["name"].lower()) not in have:
-                conn.execute("INSERT INTO gym_exercises (gym_id, muscle, name, position) VALUES (?, ?, ?, ?)",
-                             (dst_gym, r["muscle"], r["name"], r["position"]))
+                conn.execute(
+                    "INSERT INTO gym_exercises (gym_id, muscle, name, position) VALUES (?, ?, ?, ?)",
+                    (dst_gym, r["muscle"], r["name"], r["position"]),
+                )
                 added += 1
     return added
 
@@ -138,10 +152,13 @@ def add_exercise(e: ExerciseIn) -> dict:
     :return: The new exercise id and name
     """
     with db.connect() as conn:
-        pos = conn.execute("SELECT COALESCE(MAX(position), -1) + 1 FROM gym_exercises WHERE gym_id = ? AND muscle = ?",
-                           (e.gym_id, e.muscle)).fetchone()[0]
-        cur = conn.execute("INSERT INTO gym_exercises (gym_id, muscle, name, position) VALUES (?, ?, ?, ?)",
-                           (e.gym_id, e.muscle, e.name.strip(), pos))
+        pos = conn.execute(
+            "SELECT COALESCE(MAX(position), -1) + 1 FROM gym_exercises WHERE gym_id = ? AND muscle = ?", (e.gym_id, e.muscle)
+        ).fetchone()[0]
+        cur = conn.execute(
+            "INSERT INTO gym_exercises (gym_id, muscle, name, position) VALUES (?, ?, ?, ?)",
+            (e.gym_id, e.muscle, e.name.strip(), pos),
+        )
     return {"id": cur.lastrowid, "name": e.name.strip()}
 
 
@@ -180,10 +197,14 @@ def save_session(ex_id: int, s: SessionIn) -> dict | None:
         if not conn.execute("SELECT 1 FROM gym_exercises WHERE id = ?", (ex_id,)).fetchone():
             return None
         d = (s.date or clock.today()).isoformat()
-        cur = conn.execute("INSERT INTO gym_sessions (exercise_id, date, created_at) VALUES (?, ?, ?)",
-                           (ex_id, d, clock.now().isoformat(timespec="seconds")))
-        conn.executemany("INSERT INTO gym_sets (session_id, idx, kg, reps) VALUES (?, ?, ?, ?)",
-                         [(cur.lastrowid, i, st.kg, st.reps) for i, st in enumerate(s.sets, 1)])
+        cur = conn.execute(
+            "INSERT INTO gym_sessions (exercise_id, date, created_at) VALUES (?, ?, ?)",
+            (ex_id, d, clock.now().isoformat(timespec="seconds")),
+        )
+        conn.executemany(
+            "INSERT INTO gym_sets (session_id, idx, kg, reps) VALUES (?, ?, ?, ?)",
+            [(cur.lastrowid, i, st.kg, st.reps) for i, st in enumerate(s.sets, 1)],
+        )
     return {"id": cur.lastrowid, "date": d, "sets": [st.model_dump() for st in s.sets]}
 
 
@@ -211,7 +232,9 @@ def _sessions(conn, where: str, params: tuple) -> dict[int, list[dict]]:
     rows = conn.execute(
         "SELECT s.id, s.exercise_id, s.date, st.kg, st.reps FROM gym_sessions s "
         "JOIN gym_exercises e ON e.id = s.exercise_id LEFT JOIN gym_sets st ON st.session_id = s.id "
-        f"WHERE {where} ORDER BY s.date DESC, s.id DESC, st.idx", params).fetchall()
+        f"WHERE {where} ORDER BY s.date DESC, s.id DESC, st.idx",
+        params,
+    ).fetchall()
     out: dict[int, list[dict]] = {}
     by_id: dict[int, dict] = {}
     for r in rows:
@@ -248,14 +271,19 @@ def gym_view(gym_id: int) -> dict | None:
         gym = conn.execute("SELECT id, name FROM gyms WHERE id = ?", (gym_id,)).fetchone()
         if not gym:
             return None
-        exercises = conn.execute("SELECT id, muscle, name FROM gym_exercises WHERE gym_id = ? AND archived = 0 "
-                                 "ORDER BY position, id", (gym_id,)).fetchall()
+        exercises = conn.execute(
+            "SELECT id, muscle, name FROM gym_exercises WHERE gym_id = ? AND archived = 0 ORDER BY position, id", (gym_id,)
+        ).fetchall()
         sessions = _sessions(conn, "e.gym_id = ?", (gym_id,))
-        stats = {r["muscle"]: r for r in conn.execute(
-            "SELECT e.muscle, MAX(s.date) last, "
-            "SUM(CASE WHEN s.date >= ? THEN (SELECT COUNT(*) FROM gym_sets WHERE session_id = s.id) ELSE 0 END) week_sets "
-            "FROM gym_sessions s JOIN gym_exercises e ON e.id = s.exercise_id GROUP BY e.muscle",
-            (monday.isoformat(),))}
+        stats = {
+            r["muscle"]: r
+            for r in conn.execute(
+                "SELECT e.muscle, MAX(s.date) last, "
+                "SUM(CASE WHEN s.date >= ? THEN (SELECT COUNT(*) FROM gym_sets WHERE session_id = s.id) ELSE 0 END) week_sets "
+                "FROM gym_sessions s JOIN gym_exercises e ON e.id = s.exercise_id GROUP BY e.muscle",
+                (monday.isoformat(),),
+            )
+        }
     muscles = []
     for key, label in MUSCLES:
         exs = []
@@ -263,15 +291,32 @@ def gym_view(gym_id: int) -> dict | None:
             hist = sessions.get(e["id"], [])
             latest, prev = (hist + [None, None])[:2]
             delta = _top(latest) - _top(prev) if latest and prev and _top(latest) is not None and _top(prev) is not None else None
-            exs.append({"id": e["id"], "name": e["name"], "latest": latest, "previous": prev, "delta_kg": delta,
-                        "sessions": len(hist),
-                        "trend": [{"date": h["date"], "kg": _top(h)} for h in reversed(hist[:TREND_POINTS])]})
+            exs.append(
+                {
+                    "id": e["id"],
+                    "name": e["name"],
+                    "latest": latest,
+                    "previous": prev,
+                    "delta_kg": delta,
+                    "sessions": len(hist),
+                    "trend": [{"date": h["date"], "kg": _top(h)} for h in reversed(hist[:TREND_POINTS])],
+                }
+            )
         st = stats.get(key)
         last = st["last"] if st else None
         days = (today - date.fromisoformat(last)).days if last else None
-        muscles.append({"key": key, "label": label, "emoji": EMOJI[key], "exercises": exs, "last_trained": last, "days_since": days,
-                        "stale": bool(exs) and (days is None or days >= STALE_DAYS),
-                        "week_sets": (st["week_sets"] or 0) if st else 0})
+        muscles.append(
+            {
+                "key": key,
+                "label": label,
+                "emoji": EMOJI[key],
+                "exercises": exs,
+                "last_trained": last,
+                "days_since": days,
+                "stale": bool(exs) and (days is None or days >= STALE_DAYS),
+                "week_sets": (st["week_sets"] or 0) if st else 0,
+            }
+        )
     return {"gym": dict(gym), "muscles": muscles, "today": today.isoformat(), "stale_days": STALE_DAYS}
 
 
@@ -324,7 +369,9 @@ def progress(gym_id: int | None = None, weeks: int = PROGRESS_WEEKS) -> dict:
         rows = conn.execute(
             "SELECT e.id, e.muscle, e.name, s.date, MAX(st.kg) top, COUNT(st.idx) sets FROM gym_exercises e "
             "JOIN gym_sessions s ON s.exercise_id = e.id JOIN gym_sets st ON st.session_id = s.id "
-            f"WHERE {where} GROUP BY s.id ORDER BY s.date, s.id", params).fetchall()
+            f"WHERE {where} GROUP BY s.id ORDER BY s.date, s.id",
+            params,
+        ).fetchall()
     by_ex: dict[int, dict] = {}
     for r in rows:
         ex = by_ex.setdefault(r["id"], {"muscle": r["muscle"], "name": r["name"], "hist": []})
@@ -345,13 +392,27 @@ def progress(gym_id: int | None = None, weeks: int = PROGRESS_WEEKS) -> dict:
             change.append(round(sum(pcts) / len(pcts), 1) if pcts else None)
             improved.append([sum(p > 0 for p in pcts), len(pcts)])
             all_changes[n - 1] += pcts
-        weekly = [sum(h["sets"] for e in exs for h in e["hist"]
-                      if ws.isoformat() <= h["date"] < (ws + timedelta(days=7)).isoformat()) for ws in week_starts]
-        muscles.append({"key": key, "label": label, "emoji": EMOJI[key], "change": change, "improved": improved,
-                        "weekly_sets": weekly, "best": best})
-    return {"weeks": [f"{n} wk" if n == 1 else f"{n} wks" for n in range(1, weeks + 1)],
-            "week_starts": [w.isoformat() for w in week_starts], "muscles": muscles,
-            "overall": [round(sum(c) / len(c), 1) if c else None for c in all_changes]}
+        weekly = [
+            sum(h["sets"] for e in exs for h in e["hist"] if ws.isoformat() <= h["date"] < (ws + timedelta(days=7)).isoformat())
+            for ws in week_starts
+        ]
+        muscles.append(
+            {
+                "key": key,
+                "label": label,
+                "emoji": EMOJI[key],
+                "change": change,
+                "improved": improved,
+                "weekly_sets": weekly,
+                "best": best,
+            }
+        )
+    return {
+        "weeks": [f"{n} wk" if n == 1 else f"{n} wks" for n in range(1, weeks + 1)],
+        "week_starts": [w.isoformat() for w in week_starts],
+        "muscles": muscles,
+        "overall": [round(sum(c) / len(c), 1) if c else None for c in all_changes],
+    }
 
 
 def home_summary() -> dict:
@@ -365,7 +426,9 @@ def home_summary() -> dict:
     with db.connect() as conn:
         week = conn.execute(
             "SELECT COUNT(DISTINCT s.date) days, COUNT(st.idx) sets FROM gym_sessions s "
-            "JOIN gym_sets st ON st.session_id = s.id WHERE s.date >= ?", (monday.isoformat(),)).fetchone()
+            "JOIN gym_sets st ON st.session_id = s.id WHERE s.date >= ?",
+            (monday.isoformat(),),
+        ).fetchone()
         last = conn.execute("SELECT MAX(date) d FROM gym_sessions").fetchone()["d"]
         has_exercises = conn.execute("SELECT 1 FROM gym_exercises WHERE archived = 0 LIMIT 1").fetchone() is not None
     prog = progress()
@@ -373,6 +436,12 @@ def home_summary() -> dict:
     for m in prog["muscles"]:
         if not any(m["weekly_sets"][-2:]) and (m["best"] or any(m["weekly_sets"])):
             stale.append(f"{m['emoji']} {m['label']}")
-    return {"week_days": week["days"], "week_sets": week["sets"], "last_workout": last,
-            "days_since": (today - date.fromisoformat(last)).days if last else None,
-            "has_exercises": has_exercises, "progress": prog, "stale": stale}
+    return {
+        "week_days": week["days"],
+        "week_sets": week["sets"],
+        "last_workout": last,
+        "days_since": (today - date.fromisoformat(last)).days if last else None,
+        "has_exercises": has_exercises,
+        "progress": prog,
+        "stale": stale,
+    }

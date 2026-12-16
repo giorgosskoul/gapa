@@ -7,6 +7,7 @@ from datetime import date
 
 from gapa import keystore, settings
 
+
 def cmd_set_key(_: argparse.Namespace) -> None:
     """
     Ask for the API key (hidden input) and its expiry date, then store them.
@@ -49,8 +50,12 @@ def cmd_test_api(_: argparse.Namespace) -> None:
     """
     from gapa import llm
 
-    resp, usage = llm.ask("test", max_tokens=1024, output_config={"effort": "low"},
-                          messages=[{"role": "user", "content": "Say hi to Giorgos in Greek, in 5 words max."}])
+    resp, usage = llm.ask(
+        "test",
+        max_tokens=1024,
+        output_config={"effort": "low"},
+        messages=[{"role": "user", "content": "Say hi to Giorgos in Greek, in 5 words max."}],
+    )
     text = next((b.text for b in resp.content if b.type == "text"), "")
     print(f"Reply: {text}")
     print(f"Model: {usage.model} | {usage.line()} (${usage.cost_usd:.6f})")
@@ -172,11 +177,16 @@ def cmd_digest(args: argparse.Namespace) -> None:
     from gapa.tasks import APP_URL
 
     data, usage = digest.generate()
-    print(f"{len(data['stories'])} stories, {len(data['glossary'])} glossary terms, "
-          f"{data['headlines_read']} headlines read · {usage.line()}")
+    print(
+        f"{len(data['stories'])} stories, {len(data['glossary'])} glossary terms, "
+        f"{data['headlines_read']} headlines read · {usage.line()}"
+    )
     if not args.quiet:
-        notify("🧠 GAPA: your weekly AI digest",
-               f"{len(data['stories'])} stories · {len(data['glossary'])} new terms\n{usage.line()}", url=f"{APP_URL}/digest")
+        notify(
+            "🧠 GAPA: your weekly AI digest",
+            f"{len(data['stories'])} stories · {len(data['glossary'])} new terms\n{usage.line()}",
+            url=f"{APP_URL}/digest",
+        )
 
 
 def cmd_papers(args: argparse.Namespace) -> None:

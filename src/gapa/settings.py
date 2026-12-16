@@ -6,9 +6,9 @@ from typing import Any
 from gapa.paths import SETTINGS_FILE, ensure_dirs
 
 DEFAULTS: dict[str, Any] = {
-    "api_key_expires": None,      # ISO date, e.g. "2027-02-28"
-    "credit_loaded_eur": 5.0,     # total credit ever loaded on the API account
-    "low_credit_warn_eur": 1.0,   # warn when estimated remaining credit drops below this
+    "api_key_expires": None,  # ISO date, e.g. "2027-02-28"
+    "credit_loaded_eur": 5.0,  # total credit ever loaded on the API account
+    "low_credit_warn_eur": 1.0,  # warn when estimated remaining credit drops below this
     "timezone": "Europe/Athens",
 }
 

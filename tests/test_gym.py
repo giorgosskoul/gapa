@@ -65,7 +65,14 @@ def test_first_gym_and_sections(client):
     assert [g["name"] for g in gyms] == ["Alter-Life-Ampelokipi-Athens"]
     view = client.get(f"/api/gym/gyms/{gyms[0]['id']}").json()
     assert [(m["key"], m["emoji"]) for m in view["muscles"]] == [
-        ("chest", "🏋️"), ("shoulders", "🤸"), ("triceps", "🔱"), ("back", "🐢"), ("biceps", "💪"), ("legs", "🦵"), ("abs", "🍫")]
+        ("chest", "🏋️"),
+        ("shoulders", "🤸"),
+        ("triceps", "🔱"),
+        ("back", "🐢"),
+        ("biceps", "💪"),
+        ("legs", "🦵"),
+        ("abs", "🍫"),
+    ]
 
 
 def test_saving_twice_keeps_both_sessions_and_shows_the_change(client):
@@ -73,15 +80,15 @@ def test_saving_twice_keeps_both_sessions_and_shows_the_change(client):
     ex = exercise(client, g, "chest", "Chest Press")
     save(client, ex, [40, 40, 37.5], "2026-12-09")
     save(client, ex, [42.5, 40], TODAY)
-    save(client, ex, [42.5, 42.5], TODAY)        # same day again: still a new entry
+    save(client, ex, [42.5, 42.5], TODAY)  # same day again: still a new entry
     hist = client.get(f"/api/gym/exercises/{ex}/sessions").json()
     assert len(hist) == 3 and hist[0]["sets"] == [{"kg": 42.5, "reps": 10}, {"kg": 42.5, "reps": 10}]
     card = section(client.get(f"/api/gym/gyms/{g}").json(), "chest")["exercises"][0]
     assert card["sessions"] == 3
-    assert card["delta_kg"] == 0                 # 42.5 vs 42.5 (the two latest)
+    assert card["delta_kg"] == 0  # 42.5 vs 42.5 (the two latest)
     client.delete(f"/api/gym/sessions/{hist[0]['id']}")
     card = section(client.get(f"/api/gym/gyms/{g}").json(), "chest")["exercises"][0]
-    assert card["delta_kg"] == 2.5               # 42.5 vs 40 -> "(+2.5)"
+    assert card["delta_kg"] == 2.5  # 42.5 vs 40 -> "(+2.5)"
     assert [t["kg"] for t in card["trend"]] == [40, 42.5]
 
 
@@ -99,10 +106,10 @@ def test_week_sets_and_stale_hint(client):
     g = setup_gym(client)
     chest = exercise(client, g, "chest", "Chest Press")
     legs = exercise(client, g, "legs", "Leg Press")
-    exercise(client, g, "back", "Row")            # never trained
-    save(client, chest, [40, 40, 40], "2026-12-14")   # this week's Monday
-    save(client, chest, [40, 40], "2026-12-13")       # last Sunday: not this week
-    save(client, legs, [100], "2026-12-01")            # 15 days ago
+    exercise(client, g, "back", "Row")  # never trained
+    save(client, chest, [40, 40, 40], "2026-12-14")  # this week's Monday
+    save(client, chest, [40, 40], "2026-12-13")  # last Sunday: not this week
+    save(client, legs, [100], "2026-12-01")  # 15 days ago
     view = client.get(f"/api/gym/gyms/{g}").json()
     assert section(view, "chest")["week_sets"] == 3
     assert section(view, "chest")["stale"] is False
@@ -121,7 +128,7 @@ def test_progress_per_muscle_over_one_to_four_weeks(client):
         save(client, press, [kg, kg - 2.5], date)
     for date in ("2026-12-02", "2026-12-09", TODAY):
         save(client, fly, [50], date)
-    for date, kg in (("2026-11-18", 20), (TODAY, 18)):   # biceps went down
+    for date, kg in (("2026-11-18", 20), (TODAY, 18)):  # biceps went down
         save(client, curl, [kg], date)
     p = client.get(f"/api/gym/progress?gym_id={g}").json()
     chest = next(m for m in p["muscles"] if m["key"] == "chest")
@@ -132,7 +139,7 @@ def test_progress_per_muscle_over_one_to_four_weeks(client):
     # 4 weeks ago (18 Nov): only the press existed (40 -> 44 = +10%)
     assert chest["change"][3] == 10.0 and chest["improved"][3] == [1, 1]
     assert chest["best"] == {"name": "Chest Press", "pct": 10.0, "from": 40, "to": 44}
-    assert biceps["change"] == [-10.0] * 4         # every cut-off still sees the 20 kg session of 18 Nov
+    assert biceps["change"] == [-10.0] * 4  # every cut-off still sees the 20 kg session of 18 Nov
     # weekly sets, oldest week first: weeks starting 23 Nov, 30 Nov, 7 Dec, 14 Dec
     assert p["week_starts"] == ["2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"]
     assert chest["weekly_sets"] == [2, 3, 3, 3]
@@ -145,7 +152,7 @@ def test_home_card_agrees_with_the_gym_page(client):
     a = exercise(client, g, "chest", "Chest Press")
     b = exercise(client, other, "chest", "Bench")
     save(client, a, [40, 40], "2026-12-14")
-    save(client, b, [60, 60, 60], "2026-12-15")       # another gym counts on Home too
+    save(client, b, [60, 60, 60], "2026-12-15")  # another gym counts on Home too
     home = client.get("/api/today").json()["gym"]
     assert home["week_sets"] == 5 and home["week_days"] == 2
     assert home["last_workout"] == "2026-12-15" and home["days_since"] == 1

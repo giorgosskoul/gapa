@@ -5,9 +5,10 @@ import json
 import re
 import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
+
+import defusedxml.ElementTree as ET  # safe against malicious XML from the web
 
 from gapa import clock, db, llm, settings
 
@@ -38,8 +39,11 @@ DIGEST_SCHEMA = {
                     "title": {"type": "string", "description": "Short plain-English headline"},
                     "what_happened": {"type": "string", "description": "2-3 simple sentences"},
                     "why_it_matters": {"type": "string", "description": "1-2 simple sentences"},
-                    "sources": {"type": "array", "items": {"type": "integer"},
-                                "description": "Numbers of the headlines this story is based on"},
+                    "sources": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                        "description": "Numbers of the headlines this story is based on",
+                    },
                 },
                 "required": ["title", "what_happened", "why_it_matters", "sources"],
                 "additionalProperties": False,
@@ -136,7 +140,8 @@ def fetch_news() -> list[dict]:
     urls = dict(FEEDS)
     for q in GOOGLE_NEWS_QUERIES:
         urls[f"Google News:{q}"] = "https://news.google.com/rss/search?" + urllib.parse.urlencode(
-            {"q": f"{q} when:7d", "hl": "en-US", "gl": "US", "ceid": "US:en"})
+            {"q": f"{q} when:7d", "hl": "en-US", "gl": "US", "ceid": "US:en"}
+        )
     items, seen = [], set()
     for name, url in urls.items():
         try:
@@ -178,25 +183,44 @@ def generate(week_id: str | None = None) -> tuple[dict, llm.CallUsage]:
     news = fetch_news()
     if not news:
         raise RuntimeError("No news could be fetched (offline?)")
-    listing = "\n".join(f"{i}. [{n['source']}, {n['ts']:%a %d %b}] {n['title']}" + (f" — {n['desc']}" if n["desc"] else "")
-                        for i, n in enumerate(news, 1))
+    listing = "\n".join(
+        f"{i}. [{n['source']}, {n['ts']:%a %d %b}] {n['title']}" + (f" — {n['desc']}" if n["desc"] else "")
+        for i, n in enumerate(news, 1)
+    )
     already = ", ".join(known_terms()) or "(none yet)"
     model = settings.load().get("digest_model", llm.HAIKU)
     resp, usage = llm.ask(
-        "ai_news", model=model, system=SYSTEM, max_tokens=8000,
+        "ai_news",
+        model=model,
+        system=SYSTEM,
+        max_tokens=8000,
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": DIGEST_SCHEMA}},
         tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 2}],
-        messages=[{"role": "user", "content": f"Today: {clock.today():%A %d %B %Y}.\n\nAlready explained in "
-                   f"earlier weeks: {already}\n\nHeadlines from the last 7 days:\n{listing}"}])
+        messages=[
+            {
+                "role": "user",
+                "content": f"Today: {clock.today():%A %d %B %Y}.\n\nAlready explained in "
+                f"earlier weeks: {already}\n\nHeadlines from the last 7 days:\n{listing}",
+            }
+        ],
+    )
     data = json.loads([b.text for b in resp.content if b.type == "text"][-1])
     for story in data["stories"]:
-        story["links"] = [{"source": news[i - 1]["source"], "url": news[i - 1]["url"]}
-                          for i in story.pop("sources") if 0 < i <= len(news)]
-    data.update(week_id=week_id, created_at=clock.now().isoformat(timespec="seconds"),
-                headlines_read=len(news), usage=usage.line(), model=usage.model)
+        story["links"] = [
+            {"source": news[i - 1]["source"], "url": news[i - 1]["url"]} for i in story.pop("sources") if 0 < i <= len(news)
+        ]
+    data.update(
+        week_id=week_id,
+        created_at=clock.now().isoformat(timespec="seconds"),
+        headlines_read=len(news),
+        usage=usage.line(),
+        model=usage.model,
+    )
     with db.connect() as conn:
-        conn.execute("INSERT OR REPLACE INTO digests (week_id, markdown, created_at) VALUES (?, ?, ?)",
-                     (week_id, json.dumps(data, ensure_ascii=False), data["created_at"]))
+        conn.execute(
+            "INSERT OR REPLACE INTO digests (week_id, markdown, created_at) VALUES (?, ?, ?)",
+            (week_id, json.dumps(data, ensure_ascii=False), data["created_at"]),
+        )
     return data, usage
 
 

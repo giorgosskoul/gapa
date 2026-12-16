@@ -10,9 +10,23 @@ from gapa import clock, db
 from gapa.paths import DIARY_DIR, ensure_dirs
 
 SCORE = Field(ge=1, le=10)
-FIELDS = ["week_id", "stress_free", "happy", "physical", "social", "unexpected", "weight_kg",
-          "times_out", "psychologist", "dnd", "toastmasters", "tm_speech", "tm_role",
-          "main_location", "submitted_at"]
+FIELDS = [
+    "week_id",
+    "stress_free",
+    "happy",
+    "physical",
+    "social",
+    "unexpected",
+    "weight_kg",
+    "times_out",
+    "psychologist",
+    "dnd",
+    "toastmasters",
+    "tm_speech",
+    "tm_role",
+    "main_location",
+    "submitted_at",
+]
 
 
 class CheckinIn(BaseModel):
@@ -79,8 +93,10 @@ def save_checkin(c: CheckinIn) -> None:
     row["submitted_at"] = clock.now().isoformat(timespec="seconds")
     cols = ", ".join(row)
     with db.connect() as conn:
-        conn.execute(f"INSERT OR REPLACE INTO weekly_checkin ({cols}) VALUES ({', '.join('?' * len(row))})",
-                     [int(v) if isinstance(v, bool) else v for v in row.values()])
+        conn.execute(
+            f"INSERT OR REPLACE INTO weekly_checkin ({cols}) VALUES ({', '.join('?' * len(row))})",
+            [int(v) if isinstance(v, bool) else v for v in row.values()],
+        )
 
 
 def get_checkin(week_id: str) -> dict | None:
@@ -116,7 +132,8 @@ def known_locations() -> list[str]:
     with db.connect() as conn:
         rows = conn.execute(
             "SELECT main_location, COUNT(*) n FROM weekly_checkin WHERE main_location IS NOT NULL"
-            " AND main_location != '' GROUP BY main_location ORDER BY n DESC").fetchall()
+            " AND main_location != '' GROUP BY main_location ORDER BY n DESC"
+        ).fetchall()
     return [r["main_location"] for r in rows]
 
 
@@ -144,8 +161,10 @@ def add_diary(d: DiaryIn) -> None:
     """
     ts = clock.now()
     with db.connect() as conn:
-        conn.execute("INSERT INTO diary (week_id, text, created_at) VALUES (?, ?, ?)",
-                     (d.week_id, d.text.strip(), ts.isoformat(timespec="seconds")))
+        conn.execute(
+            "INSERT INTO diary (week_id, text, created_at) VALUES (?, ?, ?)",
+            (d.week_id, d.text.strip(), ts.isoformat(timespec="seconds")),
+        )
     ensure_dirs()
     path = DIARY_DIR / f"{d.week_id}.md"
     header = "" if path.exists() else f"# Diary {d.week_id} ({week_range(d.week_id)})\n"
@@ -161,8 +180,7 @@ def get_diary(week_id: str) -> list[dict]:
     :return: List of entries (text, created_at), oldest first
     """
     with db.connect() as conn:
-        rows = conn.execute("SELECT text, created_at FROM diary WHERE week_id = ? ORDER BY id",
-                            (week_id,)).fetchall()
+        rows = conn.execute("SELECT text, created_at FROM diary WHERE week_id = ? ORDER BY id", (week_id,)).fetchall()
     return [dict(r) for r in rows]
 
 

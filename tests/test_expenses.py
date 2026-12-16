@@ -57,9 +57,9 @@ def test_home_quick_add_shows_up_in_the_expenses_tab(client):
     today_cell = next(d for d in month["summary"]["daily"] if d["date"] == TODAY)
 
     assert home["today_cents"] == 1264
-    assert home["month_cents"] == month["summary"]["total_cents"] == 1264      # Home tile == Expenses "Total this month"
-    assert today_cell["total_cents"] == 1264                                   # the calendar day cell
-    assert week["summary"]["total_cents"] == 1264                              # the week view tile
+    assert home["month_cents"] == month["summary"]["total_cents"] == 1264  # Home tile == Expenses "Total this month"
+    assert today_cell["total_cents"] == 1264  # the calendar day cell
+    assert week["summary"]["total_cents"] == 1264  # the week view tile
     assert sum(b["total_cents"] for b in month["summary"]["by_category"]) == 1264
     by_cat = {b["category_id"]: b["total_cents"] for b in month["summary"]["by_category"]}
     assert by_cat[c["Delivery"]] == 1234 and by_cat[c["Super Market"]] == 30
@@ -102,10 +102,10 @@ def test_moving_an_expense_to_another_month(client):
 def test_month_and_week_boundaries(client):
     """A week can span two months: each view counts only its own days."""
     c = cats(client)
-    add(client, "2026-11-30", 100, c["Transport"])   # Monday of the week 30 Nov - 6 Dec
+    add(client, "2026-11-30", 100, c["Transport"])  # Monday of the week 30 Nov - 6 Dec
     add(client, "2026-12-01", 200, c["Transport"])
-    add(client, "2026-12-06", 400, c["Transport"])   # Sunday
-    add(client, "2026-12-07", 800, c["Transport"])   # next Monday
+    add(client, "2026-12-06", 400, c["Transport"])  # Sunday
+    add(client, "2026-12-07", 800, c["Transport"])  # next Monday
     week = client.get("/api/expenses?kind=week&anchor=2026-12-03").json()
     assert (week["start"], week["end"]) == ("2026-11-30", "2026-12-06")
     assert week["summary"]["total_cents"] == 700
@@ -117,7 +117,7 @@ def test_comparison_uses_the_same_number_of_days(client):
     """16 Dec: compare 1-16 Dec with 1-16 Nov, not with all of November."""
     c = cats(client)
     add(client, "2026-11-10", 1000, c["Transport"])
-    add(client, "2026-11-20", 5000, c["Transport"])   # after day 16: not in the comparison
+    add(client, "2026-11-20", 5000, c["Transport"])  # after day 16: not in the comparison
     add(client, "2026-12-05", 1500, c["Transport"])
     s = client.get("/api/expenses").json()["summary"]
     assert s["days_counted"] == 16
@@ -130,7 +130,7 @@ def test_comparison_uses_the_same_number_of_days(client):
 
 def test_finished_month_is_compared_with_the_whole_previous_month(client):
     c = cats(client)
-    add(client, "2026-10-31", 300, c["Transport"])   # day 31: still counts against a 30-day November
+    add(client, "2026-10-31", 300, c["Transport"])  # day 31: still counts against a 30-day November
     add(client, "2026-11-30", 400, c["Transport"])
     s = client.get("/api/expenses?month=2026-11").json()["summary"]
     assert s["days_counted"] == 30
@@ -139,11 +139,11 @@ def test_finished_month_is_compared_with_the_whole_previous_month(client):
 
 def test_week_comparison_and_average(client):
     c = cats(client)
-    add(client, "2026-12-08", 600, c["Delivery"])    # last week's Tuesday
-    add(client, "2026-12-11", 900, c["Delivery"])    # last week's Friday: after the 3 days so far
-    add(client, "2026-12-15", 300, c["Delivery"])    # this week's Tuesday
+    add(client, "2026-12-08", 600, c["Delivery"])  # last week's Tuesday
+    add(client, "2026-12-11", 900, c["Delivery"])  # last week's Friday: after the 3 days so far
+    add(client, "2026-12-15", 300, c["Delivery"])  # this week's Tuesday
     s = client.get("/api/expenses?kind=week").json()["summary"]
-    assert s["days_counted"] == 3                     # Mon-Wed
+    assert s["days_counted"] == 3  # Mon-Wed
     assert s["prev_same_days_cents"] == 600
     assert s["avg_per_day_cents"] == 100
 
@@ -156,8 +156,10 @@ def test_future_period_has_no_average(client):
 def test_budget_left_matches_between_home_and_expenses_tab(client):
     cs = client.get("/api/expenses").json()["categories"]
     sm = next(c for c in cs if c["name"] == "Super Market")
-    client.put(f"/api/expense-categories/{sm['id']}", json={**{k: sm[k] for k in ("name", "description", "emoji", "color")},
-                                                            "budget_cents": 30000})
+    client.put(
+        f"/api/expense-categories/{sm['id']}",
+        json={**{k: sm[k] for k in ("name", "description", "emoji", "color")}, "budget_cents": 30000},
+    )
     add(client, TODAY, 12000, sm["id"])
     add(client, TODAY, 5000, cats(client)["Delivery"])  # no budget: must not reduce "budget left"
     home = client.get("/api/today").json()["expenses"]
@@ -184,19 +186,22 @@ def test_csv_matches_the_month(client):
     add(client, TODAY, 1999, c["Delivery"], 'pizza, "large"')
     add(client, "2026-11-01", 500, c["Transport"])
     rows = list(csv.DictReader(io.StringIO(client.get("/api/expenses.csv?month=2026-12").text)))
-    assert [r["date"] for r in rows] == ["01/12/2026", "16/12/2026"]          # DD/MM/YYYY
+    assert [r["date"] for r in rows] == ["01/12/2026", "16/12/2026"]  # DD/MM/YYYY
     assert sum(round(float(r["amount_eur"]) * 100) for r in rows) == client.get("/api/expenses").json()["summary"]["total_cents"]
     assert rows[1]["note"] == 'pizza, "large"'
     assert len(list(csv.DictReader(io.StringIO(client.get("/api/expenses.csv").text)))) == 3
 
 
-@pytest.mark.parametrize("body, status", [
-    ({"date": TODAY, "amount_cents": 0, "category_id": 1}, 422),          # nothing spent
-    ({"date": TODAY, "amount_cents": -50, "category_id": 1}, 422),
-    ({"date": TODAY, "amount_cents": 12.5, "category_id": 1}, 422),       # cents must be whole
-    ({"date": "16/12/2026", "amount_cents": 100, "category_id": 1}, 422),
-    ({"date": TODAY, "amount_cents": 100, "category_id": 999}, 400),      # unknown category
-])
+@pytest.mark.parametrize(
+    "body, status",
+    [
+        ({"date": TODAY, "amount_cents": 0, "category_id": 1}, 422),  # nothing spent
+        ({"date": TODAY, "amount_cents": -50, "category_id": 1}, 422),
+        ({"date": TODAY, "amount_cents": 12.5, "category_id": 1}, 422),  # cents must be whole
+        ({"date": "16/12/2026", "amount_cents": 100, "category_id": 1}, 422),
+        ({"date": TODAY, "amount_cents": 100, "category_id": 999}, 400),  # unknown category
+    ],
+)
 def test_invalid_expenses_are_rejected(client, body, status):
     cats(client)
     assert client.post("/api/expenses", json=body).status_code == status
@@ -219,6 +224,7 @@ def test_home_today_follows_the_clock(client, monkeypatch):
     c = cats(client)
     add(client, "2026-12-31", 999, c["Transport"])
     from datetime import datetime
+
     set_now(monkeypatch, datetime(2027, 1, 1, 0, 5, tzinfo=clock.TZ))
     home = client.get("/api/today").json()["expenses"]
     assert home["today"] == "2027-01-01" and home["today_cents"] == 0 and home["month_cents"] == 0

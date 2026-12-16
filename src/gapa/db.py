@@ -197,8 +197,9 @@ def kv_set(key: str, value: str) -> None:
     :return: None
     """
     with connect() as conn:
-        conn.execute("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                     (key, value))
+        conn.execute(
+            "INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value)
+        )
 
 
 def connect() -> sqlite3.Connection:

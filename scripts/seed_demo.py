@@ -13,25 +13,35 @@ import os
 import random
 import shutil
 import sys
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 # (muscle, exercise, start kg, kg step, reps) -- step 0 means a bodyweight exercise tracked by reps
 EXERCISES = [
-    ("chest", "Chest Press", 40, 2.5, 10), ("chest", "Incline Dumbbell Press", 16, 2, 10), ("chest", "Pec Fly", 35, 2.5, 12),
-    ("shoulders", "Shoulder Press", 25, 2.5, 10), ("shoulders", "Lateral Raise", 8, 1, 12),
-    ("triceps", "Triceps Pushdown", 20, 2.5, 12), ("triceps", "Dips Machine", 45, 5, 10),
-    ("back", "Lat Pulldown", 45, 2.5, 10), ("back", "Seated Row", 40, 2.5, 10), ("back", "Back Extension", 0, 0, 15),
-    ("biceps", "Biceps Curl Machine", 20, 2.5, 10), ("biceps", "Hammer Curl", 10, 1, 10),
-    ("legs", "Leg Press", 100, 10, 10), ("legs", "Leg Extension", 40, 5, 12), ("legs", "Leg Curl", 35, 2.5, 12),
-    ("abs", "Ab Crunch Machine", 30, 5, 15), ("abs", "Hanging Leg Raise", 0, 0, 12),
+    ("chest", "Chest Press", 40, 2.5, 10),
+    ("chest", "Incline Dumbbell Press", 16, 2, 10),
+    ("chest", "Pec Fly", 35, 2.5, 12),
+    ("shoulders", "Shoulder Press", 25, 2.5, 10),
+    ("shoulders", "Lateral Raise", 8, 1, 12),
+    ("triceps", "Triceps Pushdown", 20, 2.5, 12),
+    ("triceps", "Dips Machine", 45, 5, 10),
+    ("back", "Lat Pulldown", 45, 2.5, 10),
+    ("back", "Seated Row", 40, 2.5, 10),
+    ("back", "Back Extension", 0, 0, 15),
+    ("biceps", "Biceps Curl Machine", 20, 2.5, 10),
+    ("biceps", "Hammer Curl", 10, 1, 10),
+    ("legs", "Leg Press", 100, 10, 10),
+    ("legs", "Leg Extension", 40, 5, 12),
+    ("legs", "Leg Curl", 35, 2.5, 12),
+    ("abs", "Ab Crunch Machine", 30, 5, 15),
+    ("abs", "Hanging Leg Raise", 0, 0, 12),
 ]
 SPLIT = {0: ["chest", "shoulders", "triceps"], 2: ["back", "biceps"], 4: ["legs", "abs"]}  # Mon / Wed / Fri
 TREND = {"chest": 1.0, "shoulders": 0.8, "triceps": 0.9, "back": 1.0, "biceps": -0.4, "legs": 0.7, "abs": 0.5}
 WEEKS = 8
-SKIP_LEGS_DAYS = 16          # legs not trained lately, to show the "not trained in 2 weeks" hint
+SKIP_LEGS_DAYS = 16  # legs not trained lately, to show the "not trained in 2 weeks" hint
 
 EXPENSES = {  # category name -> (times per week, min €, max €, notes)
     "Super Market": (3, 8, 55, ["weekly shop", "fruit", "AB Vasilopoulos", "Lidl", None]),
@@ -85,13 +95,17 @@ def main() -> None:
                     level = max(0.0, (3 if TREND[muscle] < 0 else 0) + w * TREND[muscle] / 2 + rnd.uniform(-0.6, 0.6))
                     kg = round((start + step * round(level)) / (step or 1)) * (step or 1) if step else 0
                     n_reps = reps + (round(level * 2) if not step else rnd.choice([-1, 0, 0, 1]))
-                    cur = conn.execute("INSERT INTO gym_sessions (exercise_id, date, created_at) VALUES (?, ?, ?)",
-                                       (ids[name], day.isoformat(), now))
+                    cur = conn.execute(
+                        "INSERT INTO gym_sessions (exercise_id, date, created_at) VALUES (?, ?, ?)",
+                        (ids[name], day.isoformat(), now),
+                    )
                     n_sets = rnd.choice([3, 3, 3, 4])
                     for i in range(1, n_sets + 1):
                         drop = step if (i == n_sets and step and rnd.random() < 0.3) else 0
-                        conn.execute("INSERT INTO gym_sets (session_id, idx, kg, reps) VALUES (?, ?, ?, ?)",
-                                     (cur.lastrowid, i, max(0, kg - drop), max(1, n_reps - (i > 2))))
+                        conn.execute(
+                            "INSERT INTO gym_sets (session_id, idx, kg, reps) VALUES (?, ?, ?, ?)",
+                            (cur.lastrowid, i, max(0, kg - drop), max(1, n_reps - (i > 2))),
+                        )
                     sessions += 1
                     sets += n_sets
 
@@ -99,8 +113,12 @@ def main() -> None:
     cats = {c["name"]: c for c in expenses.categories()}
     for name, budget in (("Super Market", 300), ("Delivery", 80)):
         c = cats[name]
-        expenses.update_category(c["id"], expenses.CategoryIn(name=c["name"], description=c["description"], emoji=c["emoji"],
-                                                              color=c["color"], budget_cents=budget * 100))
+        expenses.update_category(
+            c["id"],
+            expenses.CategoryIn(
+                name=c["name"], description=c["description"], emoji=c["emoji"], color=c["color"], budget_cents=budget * 100
+            ),
+        )
     start = (today.replace(day=1) - timedelta(days=1)).replace(day=1) - timedelta(days=10)
     n_exp = 0
     day = start
@@ -109,8 +127,14 @@ def main() -> None:
             chance = per_week / 7 * (1.4 if day.weekday() >= 4 and name in ("Entertainment", "Delivery") else 1)
             while chance > 0:
                 if rnd.random() < min(chance, 1):
-                    expenses.add(expenses.ExpenseIn(date=day, amount_cents=round(rnd.uniform(lo, hi) * 100),
-                                                    category_id=cats[name]["id"], note=rnd.choice(notes)))
+                    expenses.add(
+                        expenses.ExpenseIn(
+                            date=day,
+                            amount_cents=round(rnd.uniform(lo, hi) * 100),
+                            category_id=cats[name]["id"],
+                            note=rnd.choice(notes),
+                        )
+                    )
                     n_exp += 1
                 chance -= 1
         day += timedelta(days=1)

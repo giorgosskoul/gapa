@@ -8,7 +8,7 @@ from gapa.notify import notify
 
 APP_URL = "http://127.0.0.1:8765"
 KEY_WARN_DAYS = 7
-AWAKE_GAP = timedelta(minutes=10)      # no tick for this long => the Mac was asleep/off
+AWAKE_GAP = timedelta(minutes=10)  # no tick for this long => the Mac was asleep/off
 CHECKIN_MIN_INTERVAL = timedelta(hours=3)
 
 
@@ -149,8 +149,11 @@ def make_weekly_digest(opened: bool) -> None:
     db.kv_set("digest_last_attempt", clock.now().isoformat())
     data, usage = digest.generate(week)
     url = f"{APP_URL}/digest"
-    notify("🧠 GAPA: your weekly AI digest",
-           f"{len(data['stories'])} stories · {len(data['glossary'])} new terms\n{usage.line()}", url=url)
+    notify(
+        "🧠 GAPA: your weekly AI digest",
+        f"{len(data['stories'])} stories · {len(data['glossary'])} new terms\n{usage.line()}",
+        url=url,
+    )
     subprocess.run(["open", url], check=False)
 
 
@@ -192,8 +195,11 @@ def collect_papers() -> None:
         return
     done = papers.poll_batch()
     if done and done["done"]:
-        notify("📚 GAPA: new AI papers to read",
-               f"{done['done']} papers summarized · €{done['usage_eur']:.4f}", url=f"{APP_URL}/papers")
+        notify(
+            "📚 GAPA: new AI papers to read",
+            f"{done['done']} papers summarized · €{done['usage_eur']:.4f}",
+            url=f"{APP_URL}/papers",
+        )
 
 
 def tick() -> None:
@@ -203,8 +209,16 @@ def tick() -> None:
     :return: None
     """
     opened = pc_just_opened()
-    tasks = (send_appointment_reminders, check_key_expiry, refresh_usage_data, check_bus_strikes, lambda: prompt_weekly_checkin(opened),
-             lambda: make_weekly_digest(opened), lambda: make_weekly_papers(opened), collect_papers)
+    tasks = (
+        send_appointment_reminders,
+        check_key_expiry,
+        refresh_usage_data,
+        check_bus_strikes,
+        lambda: prompt_weekly_checkin(opened),
+        lambda: make_weekly_digest(opened),
+        lambda: make_weekly_papers(opened),
+        collect_papers,
+    )
     for task in tasks:
         try:
             task()

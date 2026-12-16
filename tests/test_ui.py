@@ -43,8 +43,9 @@ def server():
         port = s.getsockname()[1]
     data = tempfile.mkdtemp(prefix="gapa-ui-")
     env = {**os.environ, "GAPA_DATA_DIR": data, "GAPA_OFFLINE": "1"}
-    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "gapa.app:app", "--port", str(port), "--log-level", "warning"],
-                            cwd=ROOT, env=env)
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "gapa.app:app", "--port", str(port), "--log-level", "warning"], cwd=ROOT, env=env
+    )
     base = f"http://127.0.0.1:{port}"
     urlopen = _real_urlopen()
     for _ in range(100):
@@ -72,6 +73,8 @@ def browser():
         try:
             b = p.chromium.launch(channel="chrome", headless=True)
         except Exception as exc:  # Chrome not installed
+            if os.environ.get("CI"):  # on GitHub the browser tests must run, never silently skip
+                pytest.fail(f"Google Chrome not available: {exc}")
             pytest.skip(f"Google Chrome not available: {exc}")
         yield b
         b.close()
@@ -199,12 +202,12 @@ def test_invalid_amount_is_not_saved(server, page):
 def test_gym_add_exercise_save_session_and_drafts(server, page):
     page.goto(server + "/gym")
     page.wait_for_selector("details.muscle")
-    page.fill('form.add-ex[data-m=chest] [name=name]', "Chest Press")
-    page.press('form.add-ex[data-m=chest] [name=name]', "Enter")
+    page.fill("form.add-ex[data-m=chest] [name=name]", "Chest Press")
+    page.press("form.add-ex[data-m=chest] [name=name]", "Enter")
     card = page.locator(".ex").filter(has_text="Chest Press")
     card.wait_for()
-    assert page.locator(".set .tap").count() == 0                      # the ±2.5 buttons are gone
-    card.locator("[data-act=setsMinus]").click()                       # 3 sets -> 2
+    assert page.locator(".set .tap").count() == 0  # the ±2.5 buttons are gone
+    card.locator("[data-act=setsMinus]").click()  # 3 sets -> 2
     kg = card.locator("input[data-f=kg]")
     reps = card.locator("input[data-f=reps]")
     assert kg.count() == 2

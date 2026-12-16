@@ -14,7 +14,7 @@ class AppointmentIn(BaseModel):
     """Appointment fields sent by the calendar page."""
 
     title: str = Field(min_length=1)
-    start: str                      # ISO local datetime, e.g. 2026-12-16T14:00 (or date if all_day)
+    start: str  # ISO local datetime, e.g. 2026-12-16T14:00 (or date if all_day)
     end: str | None = None
     all_day: bool = False
     location: str | None = None
@@ -30,10 +30,14 @@ def _row_to_event(r) -> dict:
     :return: Event dictionary
     """
     return {
-        "id": r["id"], "title": r["title"], "start": r["start"], "end": r["end"],
+        "id": r["id"],
+        "title": r["title"],
+        "start": r["start"],
+        "end": r["end"],
         "allDay": bool(r["all_day"]),
         "extendedProps": {
-            "location": r["location"], "notes": r["notes"],
+            "location": r["location"],
+            "notes": r["notes"],
             "remind_minutes": json.loads(r["remind_minutes"]),
         },
     }
@@ -64,10 +68,16 @@ def create(a: AppointmentIn) -> dict:
     """
     with db.connect() as conn:
         cur = conn.execute(
-            "INSERT INTO appointments (title, start, end, all_day, location, notes, remind_minutes)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (a.title, a.start, a.end, int(a.all_day), a.location, a.notes,
-             json.dumps(sorted(set(a.remind_minutes), reverse=True))),
+            "INSERT INTO appointments (title, start, end, all_day, location, notes, remind_minutes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                a.title,
+                a.start,
+                a.end,
+                int(a.all_day),
+                a.location,
+                a.notes,
+                json.dumps(sorted(set(a.remind_minutes), reverse=True)),
+            ),
         )
         row = conn.execute("SELECT * FROM appointments WHERE id = ?", (cur.lastrowid,)).fetchone()
     return _row_to_event(row)
@@ -86,13 +96,11 @@ def update(appt_id: int, a: AppointmentIn) -> dict | None:
         if old is None:
             return None
         reminders = json.dumps(sorted(set(a.remind_minutes), reverse=True))
-        time_changed = (old["start"] != a.start or bool(old["all_day"]) != a.all_day
-                        or old["remind_minutes"] != reminders)
+        time_changed = old["start"] != a.start or bool(old["all_day"]) != a.all_day or old["remind_minutes"] != reminders
         conn.execute(
             "UPDATE appointments SET title=?, start=?, end=?, all_day=?, location=?, notes=?,"
             " remind_minutes=?, notified=CASE WHEN ? THEN '[]' ELSE notified END WHERE id=?",
-            (a.title, a.start, a.end, int(a.all_day), a.location, a.notes, reminders,
-             int(time_changed), appt_id),
+            (a.title, a.start, a.end, int(a.all_day), a.location, a.notes, reminders, int(time_changed), appt_id),
         )
         row = conn.execute("SELECT * FROM appointments WHERE id = ?", (appt_id,)).fetchone()
     return _row_to_event(row)
@@ -158,16 +166,13 @@ def due_reminders(now: datetime | None = None) -> list[tuple[int, str, str, list
     floor = (now - timedelta(days=1)).strftime("%Y-%m-%d")
     out = []
     with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT * FROM appointments WHERE start >= ? AND start <= ?", (floor, horizon)
-        ).fetchall()
+        rows = conn.execute("SELECT * FROM appointments WHERE start >= ? AND start <= ?", (floor, horizon)).fetchall()
     for r in rows:
         start = _start_dt(r)
         if now >= start + timedelta(minutes=1):
             continue  # already started
         sent = set(json.loads(r["notified"]))
-        due = [m for m in json.loads(r["remind_minutes"])
-               if m not in sent and now >= start - timedelta(minutes=m)]
+        due = [m for m in json.loads(r["remind_minutes"]) if m not in sent and now >= start - timedelta(minutes=m)]
         if not due:
             continue
         when = "all day" if r["all_day"] else start.strftime("%H:%M")
