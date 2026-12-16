@@ -1,0 +1,4 @@
+#!/bin/sh
+# Blocks any push that would upload a secret or personal data (see scripts/check_secrets.py).
+# Turned on once per clone with: git config core.hooksPath .githooks
+exec uv run --frozen --quiet python scripts/check_secrets.py --pre-push
