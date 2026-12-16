@@ -53,7 +53,7 @@ if ! as_gapa sh -c "cd $APP && /usr/local/bin/uv sync --locked --no-dev"; then
 fi
 rm -f "$STATE/failed-commit"
 
-install -m 755 "$APP/deploy/gapa" /usr/local/bin/gapa
+install -m 755 "$APP/deploy/gapa" "$APP/deploy/gapa-restic" /usr/local/bin/
 install -m 644 "$APP"/deploy/systemd/*.service "$APP"/deploy/systemd/*.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl restart gapa

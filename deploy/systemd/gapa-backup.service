@@ -1,0 +1,22 @@
+# GAPA nightly backup: run by gapa-backup.timer. Installed to /etc/systemd/system/.
+# Encrypts the database, settings and diary with restic and stores them in Google Drive (see deploy/backup.sh).
+# Runs as root: it reads the restic password and rclone token in /etc/gapa-backup (root only).
+[Unit]
+Description=Encrypted backup of GAPA's data to Google Drive
+Wants=network-online.target
+After=network-online.target
+# If it fails, send a phone notification
+OnFailure=gapa-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/gapa/app/deploy/backup.sh
+StateDirectory=gapa-backup
+StateDirectoryMode=0700
+CacheDirectory=gapa-backup
+CacheDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=1h
+# Be gentle with the app while it runs
+Nice=10
+IOSchedulingClass=idle
