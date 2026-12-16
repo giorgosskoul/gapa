@@ -1,7 +1,7 @@
 [project]
 name = "gapa"
 version = "0.1.0"
-description = "Local, private personal assistant for macOS"
+description = "Private personal assistant for macOS or a Tailscale-only Linux server"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

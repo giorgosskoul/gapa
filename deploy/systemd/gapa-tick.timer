@@ -1,0 +1,10 @@
+# Runs gapa-tick.service at the start of every minute (replaces the Mac's launchd tick).
+[Unit]
+Description=Run GAPA periodic checks every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

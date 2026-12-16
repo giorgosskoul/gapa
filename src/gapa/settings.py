@@ -10,6 +10,7 @@ DEFAULTS: dict[str, Any] = {
     "credit_loaded_eur": 5.0,  # total credit ever loaded on the API account
     "low_credit_warn_eur": 1.0,  # warn when estimated remaining credit drops below this
     "timezone": "Europe/Athens",
+    "usage_push_url": None,  # Mac only: GAPA server that receives Claude Code usage, e.g. "http://gapa:8765"
 }
 
 

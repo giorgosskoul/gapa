@@ -201,8 +201,9 @@ def test_a_batch_is_never_collected_twice(fake_claude, picked):
 
 
 def test_weekly_trigger_only_on_weekend_opens(monkeypatch, fake_claude, picked):
-    from gapa import tasks
+    from gapa import runtime, tasks
 
+    monkeypatch.setattr(runtime, "ON_MAC", True)  # Mac behaviour; the server's fixed times are in test_server.py
     tasks.make_weekly_papers(opened=True)  # Wednesday: nothing
     assert fake_claude["requests"] == []
     set_now(monkeypatch, datetime(2026, 12, 19, 10, 0, tzinfo=clock.TZ))

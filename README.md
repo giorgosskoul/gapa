@@ -38,7 +38,7 @@ It has a dark "Midnight Neon" look and a light "Daylight" one, and works on a ph
 
 - **Reminders** before appointments. If the laptop was asleep, you get one combined reminder instead of a pile.
 - **Bus strikes:** on Sunday to Thursday evenings it checks whether Athens buses are affected tomorrow and tells you either way.
-- **Weekend reading:** the AI digest and the week's papers are prepared when you first open the laptop at the weekend.
+- **Weekend reading:** the AI digest and the week's papers are prepared when you first open the laptop at the weekend (on a server: Saturday at 10:00).
 - **Weekly check-in:** opens itself at the weekend; skip it or snooze it to Monday if you like.
 - **Housekeeping:** warns you before the AI key expires or the prepaid credit runs low.
 
@@ -92,6 +92,13 @@ tests drive the real pages in Chrome; they are skipped on a computer without Chr
 The checks also run on `main` every Monday, to catch vulnerabilities published since the last
 push, and Dependabot opens a weekly pull request when a dependency or GitHub Action has an update.
 
+### Running it on a server
+
+GAPA can also run on a small Linux server reachable only through [Tailscale](https://tailscale.com), so it works
+from your phone while the laptop is closed. There, a systemd timer replaces launchd, the secrets are files only
+the app can read, and notifications go to your phone through [ntfy](https://ntfy.sh). The Mac keeps sending its
+Claude Code usage to the server. Step by step: [deploy/DEPLOY.md](deploy/DEPLOY.md).
+
 **More:** [HOW_IT_WORKS.md](HOW_IT_WORKS.md) explains the whole app, first simply and then in
 technical depth: the architecture, every background job, how papers are picked, what each part costs,
 and the security model.
@@ -104,6 +111,7 @@ src/gapa/static/   the pages (plain HTML, CSS and JavaScript, no build step)
 tests/             pytest suite; test_ui.py drives the pages in Chrome
 scripts/           seed_demo.py builds the demo data
 launchd/           templates for the macOS background services
+deploy/            Linux server: systemd units, helper scripts and DEPLOY.md
 docs/screenshots/  pictures for this README (demo data)
 data/              your personal data (git-ignored)
 ```

@@ -5,16 +5,26 @@ import getpass
 import json
 from datetime import date
 
-from gapa import keystore, settings
+from gapa import keystore, runtime, settings
 
 
 def cmd_set_key(_: argparse.Namespace) -> None:
     """
     Ask for the API key (hidden input) and its expiry date, then store them.
+    On the server the key is a file that root writes (deploy/DEPLOY.md), so only the expiry date is asked.
 
     :param _: Parsed CLI arguments (unused)
     :return: None
     """
+    if not runtime.ON_MAC:
+        key = keystore.get_api_key()
+        print(f"API key: {'found (…' + key[-4:] + ')' if key else 'NOT found'} in {keystore.secrets_dir()}/{keystore.API_KEY}")
+        expiry = input("Expiry date (YYYY-MM-DD), empty if none: ").strip() or None
+        if expiry:
+            date.fromisoformat(expiry)
+        settings.update(api_key_expires=expiry)
+        print(f"Expiry saved: {expiry or 'never'}.")
+        return
     key = getpass.getpass("Paste your Anthropic API key (input hidden): ").strip()
     if not key.startswith("sk-ant-"):
         raise SystemExit("That doesn't look like an Anthropic API key (should start with 'sk-ant-').")
@@ -90,7 +100,7 @@ def cmd_credit(_: argparse.Namespace) -> None:
 
 def cmd_tick(_: argparse.Namespace) -> None:
     """
-    Run all periodic checks once (called every minute by launchd).
+    Run all periodic checks once (called every minute by launchd or the systemd timer).
 
     :param _: Parsed CLI arguments (unused)
     :return: None
@@ -100,16 +110,16 @@ def cmd_tick(_: argparse.Namespace) -> None:
     tick()
 
 
-def cmd_serve(_: argparse.Namespace) -> None:
+def cmd_serve(args: argparse.Namespace) -> None:
     """
-    Start the local web app on http://127.0.0.1:8765.
+    Start the web app (default http://127.0.0.1:8765; the server sets GAPA_HOST to its Tailscale IP).
 
-    :param _: Parsed CLI arguments (unused)
+    :param args: Parsed CLI arguments with `host` and `port`
     :return: None
     """
     import uvicorn
 
-    uvicorn.run("gapa.app:app", host="127.0.0.1", port=8765, log_level="warning")
+    uvicorn.run("gapa.app:app", host=args.host, port=args.port, log_level="warning")
 
 
 def cmd_install(_: argparse.Namespace) -> None:
@@ -121,7 +131,65 @@ def cmd_install(_: argparse.Namespace) -> None:
     """
     from gapa import agents
 
+    if not runtime.ON_MAC:
+        raise SystemExit("On the server GAPA runs under systemd: see deploy/DEPLOY.md.")
+
     agents.install()
+
+
+def cmd_install_push(_: argparse.Namespace) -> None:
+    """
+    Mac only: stop the local web app and tick, and push Claude Code usage to the server every 5 minutes.
+
+    :param _: Parsed CLI arguments (unused)
+    :return: None
+    """
+    from gapa import agents
+
+    s = settings.load()
+    if not (s["usage_push_url"] and keystore.get_secret(keystore.PUSH_TOKEN)):
+        raise SystemExit("Run `gapa set-push-token` first.")
+    agents.install_push()
+
+
+def cmd_set_push_token(_: argparse.Namespace) -> None:
+    """
+    Mac only: store the server address and the push token (made on the server, see deploy/DEPLOY.md).
+
+    :param _: Parsed CLI arguments (unused)
+    :return: None
+    """
+    if not runtime.ON_MAC:
+        raise SystemExit(
+            f"On the server the token is the file {keystore.secrets_dir()}/{keystore.PUSH_TOKEN} (see deploy/DEPLOY.md)."
+        )
+    url = input("Server address [http://gapa:8765]: ").strip() or "http://gapa:8765"
+    token = getpass.getpass("Paste the push token from the server (input hidden): ").strip()
+    if len(token) < 32:
+        raise SystemExit("That token is too short; make it with `openssl rand -hex 32` on the server.")
+    keystore.set_secret(keystore.PUSH_TOKEN, token)
+    settings.update(usage_push_url=url)
+    print(f"Saved. Usage will be sent to {url}. Try it now with: uv run gapa push-usage")
+
+
+def cmd_push_usage(args: argparse.Namespace) -> None:
+    """
+    Mac only: send new Claude Code usage to the GAPA server (run every 5 minutes by launchd).
+
+    :param args: Parsed CLI arguments with `force`
+    :return: None
+    """
+    from gapa import ccusage
+
+    url, token = settings.load()["usage_push_url"], keystore.get_secret(keystore.PUSH_TOKEN)
+    if not (url and token):
+        raise SystemExit("Run `gapa set-push-token` first.")
+    try:
+        sent = ccusage.push_logs(url, token, force=args.force)
+    except OSError as exc:  # off Tailscale or server down: the next run sends it
+        raise SystemExit(f"Could not reach {url}: {exc}") from exc
+    if sent:
+        print(f"Sent {sent} messages to {url}")
 
 
 def cmd_uninstall(_: argparse.Namespace) -> None:
@@ -227,8 +295,16 @@ def main() -> None:
     sub.add_parser("key-status", help="Show stored key and days until expiry").set_defaults(func=cmd_key_status)
     sub.add_parser("test-api", help="Make one tiny API call and show its cost").set_defaults(func=cmd_test_api)
     sub.add_parser("tick", help="Run periodic checks once").set_defaults(func=cmd_tick)
-    sub.add_parser("serve", help="Run the web app").set_defaults(func=cmd_serve)
-    sub.add_parser("install", help="Install launchd agents").set_defaults(func=cmd_install)
+    sv = sub.add_parser("serve", help="Run the web app")
+    sv.add_argument("--host", default=runtime.HOST, help="Address to listen on (env GAPA_HOST, default 127.0.0.1)")
+    sv.add_argument("--port", type=int, default=runtime.PORT, help="Port (env GAPA_PORT, default 8765)")
+    sv.set_defaults(func=cmd_serve)
+    sub.add_parser("install", help="Mac: run GAPA here (launchd agents)").set_defaults(func=cmd_install)
+    sub.add_parser("install-push", help="Mac: only send Claude Code usage to the server").set_defaults(func=cmd_install_push)
+    sub.add_parser("set-push-token", help="Mac: store the server address and push token").set_defaults(func=cmd_set_push_token)
+    pu = sub.add_parser("push-usage", help="Mac: send new Claude Code usage to the server now")
+    pu.add_argument("--force", action="store_true", help="Send every log again")
+    pu.set_defaults(func=cmd_push_usage)
     sub.add_parser("uninstall", help="Remove launchd agents").set_defaults(func=cmd_uninstall)
     sub.add_parser("notify-test", help="Send a test notification").set_defaults(func=cmd_notify_test)
     top = sub.add_parser("topup", help="Record added API credit (in euros)")
