@@ -14,6 +14,7 @@
     ['/usage', 'usage', '◔', 'Usage'],
     ['/digest', 'digest', '✦', 'AI digest'],
     ['/gym', 'gym', '⚑', 'Gym'],
+    ['/expenses', 'expenses', '€', 'Expenses'],
   ];
 
   function setTheme(v) {

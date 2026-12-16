@@ -105,6 +105,24 @@ CREATE TABLE IF NOT EXISTS gym_sets (
     reps INTEGER,                     -- optional
     PRIMARY KEY (session_id, idx)
 );
+CREATE TABLE IF NOT EXISTS expense_categories (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT,
+    emoji TEXT NOT NULL,
+    color TEXT NOT NULL,              -- CSS hex colour
+    position INTEGER NOT NULL DEFAULT 0,
+    budget_cents INTEGER              -- optional monthly budget
+);
+CREATE TABLE IF NOT EXISTS expenses (
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,               -- ISO date
+    amount_cents INTEGER NOT NULL,    -- whole cents, so totals never drift from rounding
+    category_id INTEGER NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS expenses_date ON expenses (date);
 CREATE TABLE IF NOT EXISTS kv (          -- small key/value state (last tick, snoozes, ...)
     key TEXT PRIMARY KEY,
     value TEXT

@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA Expenses</title>
+<script src="/static/shell.js"></script>
+<link rel="stylesheet" href="/static/gapa.css">
+<style>
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .bar h2 { margin: 0 4px; font-size: 20px; min-width: 170px; text-align: center; letter-spacing: -.01em; }
+  .bar .grow { flex: 1; }
+  .bar a.btn { font: 500 14px var(--sans); border-radius: 10px; padding: 9px 15px; border: 1px solid var(--border);
+               background: var(--surface-2); color: var(--text); text-decoration: none; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .tile .k { font-size: 13px; color: var(--muted); }
+  .tile .v { font: 600 24px var(--mono); letter-spacing: -.03em; margin-top: 4px; }
+  .tile:first-child .v { background: linear-gradient(90deg, var(--accent-2), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tile .n { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .up { color: var(--danger); } .down { color: var(--ok); }
+
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .stack { display: grid; gap: 16px; }
+  @media (max-width: 980px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  .cal .dow { font: 600 11px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); text-align: center; padding-bottom: 2px; }
+  .day { min-height: 92px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 7px; background: var(--surface);
+         display: flex; flex-direction: column; gap: 4px; cursor: pointer; text-align: left; font: inherit; color: var(--text); }
+  .day:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .day.out { visibility: hidden; }
+  .day.today { box-shadow: inset 0 0 0 1px var(--accent-2); background: var(--today); }
+  .day .num { font: 12px var(--mono); color: var(--muted); }
+  .day .tot { font: 600 13px var(--mono); }
+  .day .short { display: none; }
+  .day .chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: auto; }
+  .day .c { font: 11px var(--mono); padding: 1px 5px; border-radius: 6px; white-space: nowrap;
+            background: color-mix(in srgb, var(--cc) 22%, transparent); border: 1px solid color-mix(in srgb, var(--cc) 55%, transparent); }
+  @media (max-width: 620px) {
+    .cal { gap: 3px; } .day { min-height: 64px; padding: 4px; border-radius: 8px; }
+    .day .tot { font-size: 11px; } .day .full { display: none; } .day .short { display: inline; } .day .c { font-size: 0; padding: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--cc); border: 0; }
+  }
+
+  .cats { display: grid; gap: 12px; }
+  .cat-row { display: grid; gap: 5px; }
+  .cat-row .top { display: flex; gap: 8px; align-items: baseline; font-size: 14px; }
+  .cat-row .top .name { flex: 1; }
+  .cat-row .top .amt { font: 600 14px var(--mono); }
+  .cat-row .top .pct { font: 12px var(--mono); color: var(--muted); min-width: 40px; text-align: right; }
+  .track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+  .track > div { height: 100%; border-radius: 4px; }
+  .budget { font: 12px var(--mono); color: var(--muted); }
+  .budget.over { color: var(--danger); }
+  #chart { position: relative; } #chart svg { display: block; width: 100%; }
+  #chart text { font: 10.5px var(--mono); fill: var(--muted); }
+  .topdays { display: grid; gap: 6px; }
+  .topdays button { display: flex; justify-content: space-between; gap: 8px; text-align: left; background: var(--surface); }
+  .topdays .mono { font-weight: 600; }
+  .cmp { font-size: 14px; line-height: 1.6; }
+  .cmp b { font-family: var(--mono); }
+
+  dialog { width: min(520px, 94vw); }
+  dialog form, .dlg-body { padding: 20px; display: grid; gap: 12px; }
+  dialog h2 { margin: 0; font-size: 18px; }
+  .items { display: grid; gap: 6px; }
+  .xitem { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+  .xitem .e { font-size: 18px; }
+  .xitem .t { flex: 1; font-size: 14px; } .xitem .t small { display: block; color: var(--muted); }
+  .xitem .a { font: 600 14px var(--mono); }
+  .xitem button { padding: 4px 8px; background: none; color: var(--muted); }
+  .amount { font: 600 26px var(--mono); text-align: center; padding: 12px; }
+  .pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+  .pick button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 10px 12px; min-height: 46px; background: var(--surface); }
+  .pick button.on { border-color: var(--cc); box-shadow: inset 0 0 0 1px var(--cc); background: color-mix(in srgb, var(--cc) 18%, transparent); }
+  .hint { font-size: 12.5px; color: var(--accent-2); }
+  .actions { display: flex; gap: 8px; }
+  .actions .grow { flex: 1; }
+  .catedit { display: grid; grid-template-columns: 52px minmax(0, 1fr) 46px 96px; gap: 6px; align-items: center; }
+  .catedit input[type=color] { padding: 2px; height: 40px; }
+  .catedit .desc { grid-column: 2 / -1; }
+  .catlist { display: grid; gap: 14px; max-height: 60vh; overflow: auto; padding-right: 4px; }
+  .catlist > div { display: grid; gap: 6px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .catlist .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+  .catlist .row-actions button { padding: 5px 10px; font-size: 13px; }
+</style>
+</head>
+<body data-page="expenses">
+<div class="app">
+  <aside id="nav"></aside>
+<main>
+  <div class="page-title"><h1>Expenses</h1></div>
+  <div class="bar">
+    <button id="prev" aria-label="Previous month">‹</button>
+    <h2 id="title">…</h2>
+    <button id="next" aria-label="Next month">›</button>
+    <button id="thisMonth">This month</button>
+    <span class="grow"></span>
+    <button id="catsBtn">Categories</button>
+    <a class="btn" id="csv" href="#">CSV</a>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <div class="grid2">
+    <section class="card"><div class="cal" id="cal"></div></section>
+    <div class="stack">
+      <section class="card"><h3>By category</h3><div class="cats" id="cats"></div></section>
+      <section class="card"><h3>Compared with last month</h3><div class="cmp" id="cmp"></div></section>
+      <section class="card"><h3>Most expensive days</h3><div class="topdays" id="topdays"></div></section>
+    </div>
+  </div>
+  <section class="card" style="margin-top:16px"><h3>Daily spending</h3><div id="chart"></div></section>
+</main>
+</div>
+
+<dialog id="dayDlg">
+  <form id="dayForm" method="dialog">
+    <h2 id="dayTitle"></h2>
+    <div class="items" id="dayItems"></div>
+    <input class="amount" id="amount" inputmode="decimal" placeholder="€ 0.00" autocomplete="off" aria-label="Amount in euros">
+    <div class="pick" id="pick"></div>
+    <input id="note" maxlength="200" placeholder="Note (optional)" autocomplete="off">
+    <div class="hint hidden" id="noteHint">A short note helps you remember what this was.</div>
+    <label>Date <input type="date" id="date" required></label>
+    <div class="actions">
+      <button type="button" id="dayClose">Close</button><span class="grow"></span>
+      <button type="button" class="hidden" id="cancelEdit">Cancel edit</button>
+      <button type="submit" class="primary" id="saveBtn">Add</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="catDlg">
+  <div class="dlg-body">
+    <h2>Categories</h2>
+    <p class="muted" style="margin:0;font-size:13px">Budget is per month and optional. A category can be deleted once it has no expenses.</p>
+    <div class="catlist" id="catList"></div>
+    <div class="actions"><button type="button" id="catAdd">+ New category</button><span class="grow"></span>
+      <button type="button" class="primary" id="catClose">Done</button></div>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const eur = c => '€' + (c / 100).toLocaleString('en-IE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const eur0 = c => '€' + Math.round(c / 100).toLocaleString('en-IE');
+const ddmmyyyy = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const weekday = iso => new Date(iso + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short' });
+const monthName = m => new Date(m + '-01T12:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const toCents = v => { const n = parseFloat(String(v).replace(',', '.').replace(/[^\d.]/g, '')); return isNaN(n) ? null : Math.round(n * 100); };
+const OTHER = /other/i;
+
+let month = null, data = null, cat = {};
+let day = null, editing = null, picked = null;
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) { let m = await res.text(); try { m = JSON.parse(m).detail; } catch {} throw new Error(typeof m === 'string' ? m : JSON.stringify(m)); }
+  return res.json();
+}
+
+function shiftMonth(n) {
+  const [y, m] = data.month.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  load();
+}
+
+async function load() {
+  data = await api('GET', '/api/expenses' + (month ? `?month=${month}` : ''));
+  month = data.month;
+  cat = Object.fromEntries(data.categories.map(c => [c.id, c]));
+  render();
+  if ($('dayDlg').open) renderDay();
+}
+
+function render() {
+  const s = data.summary;
+  $('title').textContent = monthName(data.month);
+  $('csv').href = `/api/expenses.csv?month=${data.month}`;
+  const diff = s.prev_same_days_cents ? (s.same_days_cents - s.prev_same_days_cents) / s.prev_same_days_cents * 100 : null;
+  const budgeted = s.by_category.filter(b => b.budget_cents);
+  const budgetLeft = budgeted.length ? budgeted.reduce((a, b) => a + b.budget_cents - b.total_cents, 0) : null;
+  $('tiles').innerHTML = `
+    <div class="tile"><div class="k">Total this month</div><div class="v">${eur(s.total_cents)}</div><div class="n">${s.count} expense${s.count === 1 ? '' : 's'}</div></div>
+    <div class="tile"><div class="k">Average per day</div><div class="v">${s.avg_per_day_cents != null ? eur(s.avg_per_day_cents) : '—'}</div>
+      <div class="n">${s.days_counted ? `over ${s.days_counted} day${s.days_counted === 1 ? '' : 's'}` : 'month not started'}</div></div>
+    <div class="tile"><div class="k">vs last month</div><div class="v ${diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : (diff > 0 ? '+' : '') + diff.toFixed(0) + '%'}</div>
+      <div class="n">same ${s.days_counted} days</div></div>
+    ${budgetLeft != null ? `<div class="tile"><div class="k">Budget left</div><div class="v ${budgetLeft < 0 ? 'up' : ''}">${eur(budgetLeft)}</div>
+      <div class="n">of ${eur0(s.budget_total_cents)} · ${budgeted.length} budgeted categor${budgeted.length === 1 ? 'y' : 'ies'}</div></div>` : ''}`;
+
+  // calendar
+  const [y, m] = data.month.split('-').map(Number);
+  const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  let html = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => `<div class="dow">${d}</div>`).join('');
+  html += '<div class="day out"></div>'.repeat(lead);
+  for (const d of s.daily) {
+    const chips = Object.entries(d.by_category).sort((a, b) => b[1] - a[1]).map(([cid, c]) => {
+      const k = cat[cid] || { emoji: '?', color: '#888', name: 'Deleted' };
+      return `<span class="c" style="--cc:${k.color}" title="${esc(k.name)} ${eur(c)}">${k.emoji} ${eur0(c)}</span>`;
+    }).join('');
+    html += `<button class="day ${d.date === data.today ? 'today' : ''}" data-day="${d.date}">
+      <span class="num">${+d.date.slice(8)}</span>${d.total_cents ? `<span class="tot"><span class="full">${eur(d.total_cents)}</span><span class="short">${eur0(d.total_cents)}</span></span>` : ''}
+      <span class="chips">${chips}</span></button>`;
+  }
+  $('cal').innerHTML = html;
+
+  // categories with budgets
+  $('cats').innerHTML = s.by_category.filter(b => cat[b.category_id]).map(b => {
+    const k = cat[b.category_id], pct = s.total_cents ? b.total_cents / s.total_cents * 100 : 0;
+    const bud = b.budget_cents;
+    const fill = bud ? Math.min(100, b.total_cents / bud * 100) : pct;
+    return `<div class="cat-row"><div class="top"><span>${k.emoji}</span><span class="name">${esc(k.name)}</span>
+        <span class="amt">${eur(b.total_cents)}</span><span class="pct">${pct.toFixed(0)}%</span></div>
+      <div class="track"><div style="width:${fill}%;background:${bud && b.total_cents > bud ? 'var(--danger)' : k.color}"></div></div>
+      ${bud ? `<div class="budget ${b.total_cents > bud ? 'over' : ''}">${eur(b.total_cents)} of ${eur0(bud)} budget${b.total_cents > bud ? ' · over by ' + eur(b.total_cents - bud) : ''}</div>` : ''}</div>`;
+  }).join('');
+
+  const prevName = monthName(s.prev_month).split(' ')[0];
+  const finished = s.days_counted === s.daily.length;
+  $('cmp').innerHTML = s.days_counted ? `
+    ${finished ? `${prevName}: <b>${eur(s.prev_same_days_cents)}</b> → ${monthName(data.month).split(' ')[0]}: <b>${eur(s.same_days_cents)}</b>`
+      : `First ${s.days_counted} days: ${prevName} <b>${eur(s.prev_same_days_cents)}</b> → now <b>${eur(s.same_days_cents)}</b>
+         <br><span class="muted">${prevName} in total: ${eur(s.prev_total_cents)}</span>`}` : '<span class="muted">This month has not started yet.</span>';
+
+  $('topdays').innerHTML = s.top_days.length ? s.top_days.map(d =>
+    `<button data-day="${d.date}"><span>${weekday(d.date)} ${ddmmyyyy(d.date)}</span><span class="mono">${eur(d.total_cents)}</span></button>`).join('')
+    : '<span class="muted">No expenses yet.</span>';
+  drawChart();
+}
+
+function drawChart() {
+  const el = $('chart'), days = data.summary.daily;
+  const max = Math.max(0, ...days.map(d => d.total_cents));
+  if (!max) { el.innerHTML = '<div class="muted" style="padding:20px 0;text-align:center">No expenses this month.</div>'; return; }
+  const W = el.clientWidth || 800, H = 200, pl = 48, pr = 6, pt = 8, pb = 22, iw = W - pl - pr, ih = H - pt - pb;
+  const p = Math.pow(10, Math.floor(Math.log10(max))), n = max / p;
+  const ymax = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  const y = v => pt + ih - v / ymax * ih, slot = iw / days.length, bw = Math.max(3, Math.min(22, slot * .64));
+  const order = data.categories.map(c => String(c.id));
+  let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Spending per day, stacked by category">`;
+  for (let i = 0; i <= 4; i++) {
+    const v = ymax * i / 4;
+    svg += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/><text x="${pl - 6}" y="${y(v) + 4}" text-anchor="end">${eur0(v)}</text>`;
+  }
+  const avg = data.summary.avg_per_day_cents;
+  days.forEach((d, i) => {
+    const x = pl + slot * i + (slot - bw) / 2;
+    let base = 0;
+    const parts = Object.entries(d.by_category).sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+    parts.forEach(([cid, v], k) => {
+      const y0 = y(base), y1 = y(base + v), gap = k ? 1.5 : 0;
+      svg += `<rect x="${x}" y="${y1}" width="${bw}" height="${Math.max(1, y0 - y1 - gap)}" rx="${k === parts.length - 1 ? 3 : 0}" fill="${cat[cid]?.color || '#888'}"/>`;
+      base += v;
+    });
+    const label = +d.date.slice(8);
+    if (label === 1 || label % 5 === 0) svg += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${label}</text>`;
+    svg += `<rect data-day="${d.date}" x="${pl + slot * i}" y="${pt}" width="${slot}" height="${ih}" fill="transparent" style="cursor:pointer">
+      <title>${weekday(d.date)} ${ddmmyyyy(d.date)}: ${eur(d.total_cents)}${parts.map(([cid, v]) => `\n${cat[cid]?.emoji || ''} ${cat[cid]?.name || ''} ${eur(v)}`).join('')}</title></rect>`;
+  });
+  if (avg) svg += `<line x1="${pl}" x2="${W - pr}" y1="${y(avg)}" y2="${y(avg)}" stroke="var(--accent-2)" stroke-dasharray="4 4"/>
+    <text x="${W - pr}" y="${y(avg) - 4}" text-anchor="end" style="fill:var(--accent-2)">avg ${eur(avg)}</text>`;
+  el.innerHTML = svg + '</svg>';
+}
+
+// ---- day dialog: list, add, edit ----
+function renderDay() {
+  const items = data.expenses.filter(e => e.date === day);
+  const total = items.reduce((s, e) => s + e.amount_cents, 0);
+  $('dayTitle').textContent = `${weekday(day)} ${ddmmyyyy(day)}` + (total ? ` · ${eur(total)}` : '');
+  $('dayItems').innerHTML = items.map(e => {
+    const k = cat[e.category_id] || { emoji: '?', name: 'Deleted category' };
+    return `<div class="xitem"><span class="e">${k.emoji}</span><span class="t">${esc(k.name)}${e.note ? `<small>${esc(e.note)}</small>` : ''}</span>
+      <span class="a">${eur(e.amount_cents)}</span><button type="button" data-edit="${e.id}" title="Edit">✎</button>
+      <button type="button" data-del="${e.id}" title="Delete">×</button></div>`;
+  }).join('');
+  $('pick').innerHTML = data.categories.map(c => `<button type="button" data-cat="${c.id}" class="${c.id === picked ? 'on' : ''}" style="--cc:${c.color}"
+    title="${esc(c.description || '')}"><span>${c.emoji}</span><span>${esc(c.name)}</span></button>`).join('');
+  $('saveBtn').textContent = editing ? 'Save changes' : 'Add';
+  $('cancelEdit').classList.toggle('hidden', !editing);
+  updateHint();
+}
+function updateHint() {
+  const c = cat[picked];
+  $('noteHint').classList.toggle('hidden', !(c && OTHER.test(c.name) && !$('note').value.trim()));
+}
+function resetForm() {
+  editing = null; picked = null;
+  $('amount').value = ''; $('note').value = ''; $('date').value = day;
+}
+function openDay(d) {
+  day = d; resetForm(); renderDay();
+  $('dayDlg').showModal();
+  $('amount').focus();
+}
+
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-day],[data-cat],[data-edit],[data-del]');
+  if (!t) return;
+  if (t.dataset.day) return openDay(t.dataset.day);
+  if (t.dataset.cat) { picked = +t.dataset.cat; renderDay(); return; }
+  if (t.dataset.edit) {
+    const x = data.expenses.find(v => v.id === +t.dataset.edit);
+    editing = x.id; picked = x.category_id;
+    $('amount').value = (x.amount_cents / 100).toFixed(2); $('note').value = x.note || ''; $('date').value = x.date;
+    renderDay(); $('amount').focus(); return;
+  }
+  if (t.dataset.del) {
+    if (!confirm('Delete this expense?')) return;
+    await api('DELETE', `/api/expenses/${t.dataset.del}`);
+    if (editing === +t.dataset.del) resetForm();
+    load();
+  }
+});
+$('note').oninput = updateHint;
+$('cancelEdit').onclick = () => { resetForm(); renderDay(); };
+$('dayClose').onclick = () => $('dayDlg').close();
+$('dayForm').onsubmit = async e => {
+  e.preventDefault();
+  const cents = toCents($('amount').value);
+  if (!cents || cents <= 0) { alert('Enter an amount, e.g. 12.50'); $('amount').focus(); return; }
+  if (!picked) { alert('Pick a category.'); return; }
+  const body = { date: $('date').value || day, amount_cents: cents, category_id: picked, note: $('note').value.trim() || null };
+  try {
+    if (editing) await api('PUT', `/api/expenses/${editing}`, body);
+    else await api('POST', '/api/expenses', body);
+  } catch (err) { alert('Could not save: ' + err.message); return; }
+  if (body.date.slice(0, 7) !== data.month) month = body.date.slice(0, 7);
+  day = body.date;
+  resetForm();
+  await load();
+  $('amount').focus();
+};
+
+// ---- categories dialog ----
+function catRow(c) {
+  return `<div data-cid="${c.id ?? ''}">
+    <div class="catedit"><input name="emoji" value="${esc(c.emoji)}" maxlength="8" aria-label="Emoji" style="text-align:center">
+      <input name="name" value="${esc(c.name)}" maxlength="40" placeholder="Name" aria-label="Name">
+      <input name="color" type="color" value="${esc(c.color)}" aria-label="Colour">
+      <input name="budget" inputmode="decimal" value="${c.budget_cents != null ? (c.budget_cents / 100).toFixed(0) : ''}" placeholder="Budget €" aria-label="Monthly budget in euros">
+      <input class="desc" name="description" value="${esc(c.description || '')}" maxlength="120" placeholder="Description, e.g. what belongs here"></div>
+    <div class="row-actions">${c.id ? '<button type="button" data-catdel>Delete</button>' : ''}<button type="button" class="primary" data-catsave>Save</button></div></div>`;
+}
+function renderCats() { $('catList').innerHTML = data.categories.map(catRow).join(''); }
+$('catsBtn').onclick = () => { renderCats(); $('catDlg').showModal(); };
+$('catClose').onclick = () => $('catDlg').close();
+$('catAdd').onclick = () => {
+  $('catList').insertAdjacentHTML('beforeend', catRow({ emoji: '🏷️', name: '', color: '#f2c94c', description: '', budget_cents: null }));
+  $('catList').lastElementChild.querySelector('[name=name]').focus();
+};
+$('catList').addEventListener('click', async e => {
+  const row = e.target.closest('[data-cid]');
+  if (!row) return;
+  const id = row.dataset.cid;
+  const v = n => row.querySelector(`[name=${n}]`).value.trim();
+  try {
+    if (e.target.matches('[data-catsave]')) {
+      const budget = v('budget') ? toCents(v('budget')) : null;
+      const body = { name: v('name'), emoji: v('emoji') || '🏷️', color: v('color'), description: v('description') || null, budget_cents: budget };
+      if (!body.name) return alert('Give the category a name.');
+      if (id) await api('PUT', `/api/expense-categories/${id}`, body);
+      else await api('POST', '/api/expense-categories', body);
+      await load(); renderCats();
+    } else if (e.target.matches('[data-catdel]')) {
+      if (!confirm('Delete this category?')) return;
+      await api('DELETE', `/api/expense-categories/${id}`);
+      await load(); renderCats();
+    }
+  } catch (err) { alert(err.message); }
+});
+
+$('prev').onclick = () => shiftMonth(-1);
+$('next').onclick = () => shiftMonth(1);
+$('thisMonth').onclick = () => { month = null; load(); };
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => data && drawChart(), 150); });
+load();
+</script>
+</body>
+</html>

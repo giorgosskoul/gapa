@@ -3,11 +3,11 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from gapa import appointments, ccusage, checkin, clock, db, digest, fx, gym, llm, settings, today, usage
+from gapa import appointments, ccusage, checkin, clock, db, digest, expenses, fx, gym, llm, settings, today, usage
 from gapa.appointments import AppointmentIn
 from gapa.checkin import CheckinIn, DiaryIn
 
@@ -439,4 +439,126 @@ def gym_delete_session(session_id: int) -> dict:
     """
     if not gym.delete_session(session_id):
         raise HTTPException(404, "Session not found")
+    return {"ok": True}
+
+
+# ---------------- Expenses ----------------
+
+MONTH_RE = r"^\d{4}-(0[1-9]|1[0-2])$"
+
+
+@app.get("/expenses")
+def expenses_page() -> FileResponse:
+    """
+    Expenses calendar page.
+
+    :return: The expenses HTML file
+    """
+    return FileResponse(STATIC / "expenses.html")
+
+
+@app.get("/api/expenses")
+def expenses_month(month: str | None = Query(default=None, pattern=MONTH_RE)) -> dict:
+    """
+    Expenses, categories and dashboard numbers for one month.
+
+    :param month: 'YYYY-MM', defaults to the current month
+    :return: Month data
+    """
+    return expenses.month_view(month)
+
+
+@app.post("/api/expenses")
+def expense_add(e: expenses.ExpenseIn) -> dict:
+    """
+    Add an expense.
+
+    :param e: Expense data
+    :return: The stored expense
+    """
+    saved = expenses.add(e)
+    if saved is None:
+        raise HTTPException(400, "Unknown category")
+    return saved
+
+
+@app.put("/api/expenses/{exp_id}")
+def expense_update(exp_id: int, e: expenses.ExpenseIn) -> dict:
+    """
+    Change an expense.
+
+    :param exp_id: Expense id
+    :param e: New data
+    :return: Status dictionary
+    """
+    ok = expenses.update(exp_id, e)
+    if ok is None:
+        raise HTTPException(400, "Unknown category")
+    if not ok:
+        raise HTTPException(404, "Expense not found")
+    return {"ok": True}
+
+
+@app.delete("/api/expenses/{exp_id}")
+def expense_delete(exp_id: int) -> dict:
+    """
+    Delete an expense.
+
+    :param exp_id: Expense id
+    :return: Status dictionary
+    """
+    if not expenses.delete(exp_id):
+        raise HTTPException(404, "Expense not found")
+    return {"ok": True}
+
+
+@app.get("/api/expenses.csv", response_class=PlainTextResponse)
+def expenses_export(month: str | None = Query(default=None, pattern=MONTH_RE)) -> PlainTextResponse:
+    """
+    Expenses as a downloadable CSV file (one month, or all).
+
+    :param month: 'YYYY-MM', or empty for everything
+    :return: CSV response
+    """
+    name = f"gapa_expenses_{month}.csv" if month else "gapa_expenses.csv"
+    return PlainTextResponse(expenses.to_csv(month), media_type="text/csv",
+                             headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+@app.post("/api/expense-categories")
+def category_add(c: expenses.CategoryIn) -> dict:
+    """
+    Add a category.
+
+    :param c: Category data
+    :return: The new category
+    """
+    return expenses.create_category(c)
+
+
+@app.put("/api/expense-categories/{cat_id}")
+def category_update(cat_id: int, c: expenses.CategoryIn) -> dict:
+    """
+    Change a category (name, emoji, colour, budget).
+
+    :param cat_id: Category id
+    :param c: New data
+    :return: Status dictionary
+    """
+    if not expenses.update_category(cat_id, c):
+        raise HTTPException(404, "Category not found")
+    return {"ok": True}
+
+
+@app.delete("/api/expense-categories/{cat_id}")
+def category_delete(cat_id: int) -> dict:
+    """
+    Delete a category that has no expenses.
+
+    :param cat_id: Category id
+    :return: Status dictionary
+    """
+    err = expenses.delete_category(cat_id)
+    if err:
+        raise HTTPException(409, err)
     return {"ok": True}
