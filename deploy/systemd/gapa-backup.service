@@ -12,7 +12,8 @@ OnFailure=gapa-alert@%n.service
 Type=oneshot
 ExecStart=/bin/sh /opt/gapa/app/deploy/backup.sh
 StateDirectory=gapa-backup
-StateDirectoryMode=0700
+# 711: the gapa user may pass through to the snapshot folder it writes in, but not list this one
+StateDirectoryMode=0711
 CacheDirectory=gapa-backup
 CacheDirectoryMode=0700
 UMask=0077
