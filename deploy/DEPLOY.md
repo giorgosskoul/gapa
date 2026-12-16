@@ -271,11 +271,16 @@ The token goes into the Mac's Keychain. If the Mac is off Tailscale, a push simp
 `gapa-update.timer` checks GitHub once an hour, at a random minute. If `main` has a new commit, it runs
 `deploy/update.sh`, which:
 
-1. pulls the new commit (`git pull --ff-only`, as the `gapa` user),
-2. installs the libraries (`uv sync --locked`). **If this fails**, it puts the code back to the commit that was
+1. pauses the every-minute tick and, once backups are set up (step 14), makes a **backup of the data**. If the
+   backup fails, it stops and doesn't update,
+2. pulls the new commit (`git pull --ff-only`, as the `gapa` user),
+3. installs the libraries (`uv sync --locked`). **If this fails**, it puts the code back to the commit that was
    running, does **not** restart anything, sends a phone alert, and skips that commit until a newer one arrives,
-3. installs the `gapa` command and the systemd units from `deploy/systemd/`,
-4. restarts the app, and sends a phone alert if it doesn't come back up.
+4. installs the `gapa` command and the systemd units from `deploy/systemd/`,
+5. restarts the app, and sends a phone alert if it doesn't come back up,
+6. runs `gapa db-check`. This upgrades the database if the new code has migrations (see "Changing the
+   database" in HOW_IT_WORKS.md), then checks its structure matches the code. If it doesn't, you get an alert,
+   and the backup from step 1 has the data as it was.
 
 When nothing changed, it only logs "Already up to date" and touches nothing. It runs as root, because it
 installs units and restarts services. Git and uv still run as the `gapa` user.
@@ -493,7 +498,8 @@ version. So something new that `update.sh` installs (like `gapa-restic`) appears
 | `journalctl -u gapa-tick --since today` | Today's background checks |
 | `sudo journalctl -u gapa-update --since today` | Today's update checks |
 | `systemctl list-timers 'gapa-*' --no-pager` | When the next check, update and backup run |
-| `sudo gapa-restic snapshots` | List the backups |
+| `sudo gapa-restic snapshots` | List the backups (tag `nightly`, or `pre-update` for the one before an update) |
+| `gapa db-check` | Does the database structure match the code? |
 | `sudo systemctl start gapa-backup` | Back up now |
 | `gapa credit` | Estimated API credit left |
 | `gapa digest` | Make this week's digest now |
@@ -509,6 +515,10 @@ version. So something new that `update.sh` installs (like `gapa-restic`) appears
 - **A "gapa-update.service failed" alert**: `sudo journalctl -u gapa-update -n 50 --no-pager` shows why. If
   `uv sync` failed, the app is still on the previous commit. Fix it in a new pull request, and the next hourly run
   picks it up.
+- **"gapa-update.service failed" and the log says "The database doesn't match the new code"**: run
+  `gapa db-check` to see what's missing. Usually the fix is a new migration in a pull request. If data was
+  damaged, restore the snapshot tagged `pre-update` (`sudo gapa-restic snapshots`, then "If you ever need to
+  restore for real" above, with its ID instead of `latest`).
 - **A "gapa-backup.service failed" alert**: `sudo journalctl -u gapa-backup -n 50 --no-pager`. Often Google
   needs a new login (the access was revoked, or the app was left in "Testing"): run step 14c again. If restic says the
   repository is locked by a run that crashed: `sudo gapa-restic unlock`.
