@@ -1,0 +1,17 @@
+# GAPA auto-update: run every hour by gapa-update.timer. Installed to /etc/systemd/system/.
+# Pulls main and, only if there is a new commit, installs it and restarts GAPA (see deploy/update.sh).
+# Runs as root because it installs systemd units and restarts services; git and uv run as the gapa user.
+[Unit]
+Description=Update GAPA from GitHub if main has a new commit
+Wants=network-online.target
+After=network-online.target
+# If it fails, send a phone notification
+OnFailure=gapa-alert@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/gapa/app
+ExecStart=/bin/sh /opt/gapa/app/deploy/update.sh
+StateDirectory=gapa-update
+StateDirectoryMode=0700
+TimeoutStartSec=15min

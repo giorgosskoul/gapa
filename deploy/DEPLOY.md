@@ -22,6 +22,8 @@ user's password**. The terminal shows nothing while you type it; that's normal.
 | Non-secret settings (address, port) | `/etc/gapa/gapa.env` | only root and the `gapa` user |
 | Web app service | `gapa.service` | runs as `gapa`, always on |
 | Every-minute checks | `gapa-tick.timer` → `gapa-tick.service` | runs as `gapa` |
+| Hourly update from `main` | `gapa-update.timer` → `gapa-update.service` | runs as root (installs and restarts) |
+| Phone alert when a job fails | `gapa-alert@.service` | runs as root (reads the ntfy topic) |
 
 The app runs as its own user, `gapa`, not as you and not as root. If it ever had a bug, the damage would stay inside
 `/var/lib/gapa`.
@@ -165,8 +167,7 @@ sudo ls -l /etc/gapa
 
 ```sh
 sudo install -m 755 /opt/gapa/app/deploy/gapa /usr/local/bin/gapa
-sudo install -m 644 /opt/gapa/app/deploy/systemd/gapa.service /opt/gapa/app/deploy/systemd/gapa-tick.service \
-    /opt/gapa/app/deploy/systemd/gapa-tick.timer /etc/systemd/system/
+sudo install -m 644 /opt/gapa/app/deploy/systemd/*.service /opt/gapa/app/deploy/systemd/*.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
@@ -263,13 +264,50 @@ uv run gapa install-push     # from now on, every 5 minutes in the background
 
 The token goes into the Mac's Keychain. If the Mac is off Tailscale, a push simply waits for the next run.
 
-## Updating GAPA later [Server]
+## 13. Automatic updates from `main` [Server]
+
+`gapa-update.timer` checks GitHub once an hour, at a random minute. If `main` has a new commit, it runs
+`deploy/update.sh`, which:
+
+1. pulls the new commit (`git pull --ff-only`, as the `gapa` user),
+2. installs the libraries (`uv sync --locked`). **If this fails**, it puts the code back to the commit that was
+   running, does **not** restart anything, sends a phone alert, and skips that commit until a newer one arrives,
+3. installs the `gapa` command and the systemd units from `deploy/systemd/`,
+4. restarts the app, and sends a phone alert if it doesn't come back up.
+
+When nothing changed, it only logs "Already up to date" and touches nothing. It runs as root, because it
+installs units and restarts services. Git and uv still run as the `gapa` user.
+
+Only code that passed CI should reach `main`. On GitHub, the "Protect main" ruleset (Settings → Rules) only lets
+a pull request merge into `main` after the three CI checks pass.
+
+Turn it on:
 
 ```sh
-sh /opt/gapa/app/deploy/update.sh
+sudo systemctl enable --now gapa-update.timer
+systemctl list-timers gapa-update.timer --no-pager   # NEXT shows when it runs
 ```
 
-This pulls the latest commit, installs any new libraries, refreshes the services and restarts the app.
+Failure alerts come from `gapa-alert@.service`, which runs `deploy/alert.sh`. It posts to your ntfy topic with
+plain `curl`, so it still works if a bad update broke the app's Python libraries.
+
+## Updating GAPA by hand [Server]
+
+You don't need to wait for the timer:
+
+```sh
+sudo systemctl start gapa-update                 # the same as the hourly run; waits until it finishes
+sudo journalctl -u gapa-update -n 20 --no-pager  # what it did
+```
+
+Or run the script directly to watch it in the terminal. Add `--force` to reinstall and restart even when there's
+no new commit:
+
+```sh
+sudo sh /opt/gapa/app/deploy/update.sh
+```
+
+It needs `sudo`: your own user can't read `/opt/gapa`.
 
 ## Useful commands [Server]
 
@@ -279,6 +317,8 @@ This pulls the latest commit, installs any new libraries, refreshes the services
 | `sudo systemctl restart gapa` | Restart the app |
 | `journalctl -u gapa -f` | Follow the app's log live (Ctrl+C to stop) |
 | `journalctl -u gapa-tick --since today` | Today's background checks |
+| `sudo journalctl -u gapa-update --since today` | Today's update checks |
+| `systemctl list-timers 'gapa-*' --no-pager` | When the next check and update run |
 | `gapa credit` | Estimated API credit left |
 | `gapa digest` | Make this week's digest now |
 
@@ -290,4 +330,7 @@ This pulls the latest commit, installs any new libraries, refreshes the services
   turn on MagicDNS in the Tailscale admin console (DNS page).
 - **No phone notifications**: `sudo cat /etc/gapa/ntfy_url` and check that the topic in the ntfy app is exactly
   the part after `https://ntfy.sh/`. Then run `gapa notify-test`.
+- **A "gapa-update.service failed" alert**: `sudo journalctl -u gapa-update -n 50 --no-pager` shows why. If
+  `uv sync` failed, the app is still on the previous commit. Fix it in a new pull request, and the next hourly run
+  picks it up.
 - **"No API key stored"**: `sudo ls -l /etc/gapa/anthropic_api_key` must show `-rw-r----- root gapa`.

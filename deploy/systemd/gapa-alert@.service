@@ -1,0 +1,8 @@
+# Sends a phone notification (ntfy) when another GAPA job fails. Not started directly: other units list it as
+# OnFailure=gapa-alert@%n.service, and systemd fills in the failed unit's name (%i).
+[Unit]
+Description=Send a phone alert that %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/gapa/app/deploy/alert.sh %i
