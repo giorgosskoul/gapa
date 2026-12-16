@@ -17,7 +17,7 @@ GAPA is a small website that only exists on your own laptop. You open it in the 
 `http://127.0.0.1:8765`. Nothing is hosted online, and your data never leaves the computer
 except for the short questions GAPA sends to Claude (the AI) for its two news jobs.
 
-It has five pages, reachable from the sidebar:
+It has eight pages, reachable from the sidebar:
 
 | Page | What you do there |
 |---|---|
@@ -26,6 +26,9 @@ It has five pages, reachable from the sidebar:
 | **Check-in** | Once a week, rate your week (stress, happiness, energy, social life, how unusual it was), log a few numbers and activities, and optionally write a diary entry. |
 | **Usage** | See how much AI you used and what it cost, per day, week or month, in € or $. |
 | **AI digest** | Read a short, beginner-friendly summary of the week's AI news, with a glossary of new words. |
+| **AI papers** | Five much-discussed AI research papers a week, each explained simply. When you've read one, ask for a quiz; wrong answers come back a week later. |
+| **Gym** | Log your sets per gym and machine: kg (and optionally reps) per set, saved with the date, with your last result and progress next to it. Made for the phone. |
+| **Expenses** | A month calendar of what you spent, by category, with totals, budgets, charts, a comparison with last month and CSV export. |
 
 The look is called *Midnight Neon*: a dark background with light-orange and purple accents. A switch at the bottom of the sidebar changes to a white "Daylight" version, and the browser remembers your choice.
 
@@ -45,6 +48,9 @@ asks itself: *is there anything I should do right now?*
   page for you. You can answer, skip the week, or ask to be reminded on Monday.
 - **AI news digest.** On Friday to Sunday, the first time you open the laptop, it writes the
   week's AI digest, sends a notification with its cost, and opens the page.
+- **AI papers.** On Saturday or Sunday, the first time you open the laptop, it picks the week's
+  five papers and sends them to be summarized. The summaries arrive within about an hour, and a
+  notification tells you they're ready.
 - **Housekeeping.** It keeps the usage numbers up to date, fetches the daily dollar–euro rate,
   warns you a week before the API key expires, and warns you when the prepaid AI credit is
   running low.
@@ -53,7 +59,8 @@ asks itself: *is there anything I should do right now?*
 
 Everything lives in one folder, `data/`, inside the project:
 
-- one database file with the calendar, check-ins, diary, digests and usage history;
+- one database file with the calendar, check-ins, diary, digests, papers and quizzes, gym log,
+  expenses and usage history;
 - your diary entries, also saved as plain text files (one per week) that you can open anywhere;
 - a small settings file.
 
@@ -63,8 +70,10 @@ place macOS keeps your passwords.
 
 ### What it costs
 
-The two AI jobs use the cheapest Claude model and do most of their reading from free news
-feeds. Together they cost roughly **€0.05–0.20 per month**. The Usage page shows the exact amounts,
+The AI jobs use the cheapest Claude model and do most of their reading from free sources. The
+weekly paper summaries are sent as a batch, which halves their price, so they cost about a cent a
+week, and each quiz about a tenth of a cent. Together everything costs roughly **€0.10–0.30 per
+month**. The gym and expenses pages make no AI calls. The Usage page shows the exact amounts,
 and it also shows your Claude Code coding sessions. Those are covered by a subscription, so their
 cost is shown as "what this would have cost" and is not actually charged.
 
@@ -135,6 +144,9 @@ cost is shown as "what this would have cost" and is not actually charged.
 | `today.py` | Data for the Today page (`/api/today`). |
 | `bus.py` | The bus-strike job. |
 | `digest.py` | The AI news digest job. |
+| `papers.py` | The weekly papers job (finding, scoring, batch summaries), quizzes, marking and reviews. |
+| `gym.py` | Gyms, exercises, dated sessions and sets, and the gym page's numbers. |
+| `expenses.py` | Expenses in cents, editable categories with budgets, the monthly dashboard and CSV. |
 
 ### The minute tick
 
@@ -151,6 +163,8 @@ Each run of `gapa tick`:
    - `check_bus_strikes`
    - `prompt_weekly_checkin`: only on "just opened" ticks, at most every 3 hours.
    - `make_weekly_digest`: only on "just opened" ticks, retried at most every 3 hours.
+   - `make_weekly_papers`: Saturday or Sunday, on "just opened" ticks, if this week has no papers yet.
+   - `collect_papers`: every 5 minutes while a summary batch runs; notifies when it is done.
 
 **Idempotency.** The `task_runs(task, period)` table has a primary key on both columns.
 `run_once(task, period)` does an `INSERT OR IGNORE` and returns whether the row was new, which
@@ -242,6 +256,48 @@ Typical cost is about €0.0005–0.001 per check, or about €0.02 when the sea
 
 Typical cost is about €0.002–0.02 per week.
 
+### AI papers (`papers.py`)
+
+1. **Candidates:** every paper on Hugging Face Daily Papers in the last 30 days (one request per
+   day), with its community upvotes and the organization that submitted it. Papers shown in an
+   earlier week are skipped.
+2. **Score:** `2·log2(1 + upvotes)`, plus 4 if a big lab wrote it (matched against the Hugging Face
+   organization and Semantic Scholar author affiliations), plus 3 if a lab blog (OpenAI, Google
+   DeepMind, Google Research, Apple ML) mentions the paper's name in the last 30 days, plus
+   `1.5·log2(1 + citations)`. The 60 best get Semantic Scholar data (citations, affiliations) and
+   are scored again; the top 5 are picked. The page shows the reasons ("122 upvotes", "Apple", ...).
+   Anthropic, Meta and Microsoft Research have no blog feed that can be read automatically; their
+   papers still count as big-lab papers through the author data.
+3. **Text:** the abstract plus the introduction from arXiv's HTML version (some papers have none;
+   then the abstract alone).
+4. **Summaries:** one Message Batch with a request per paper (TL;DR, 3–5 key points, why it
+   matters, glossary; JSON schema). Batches cost half price and usually finish within an hour.
+   The batch id is kept in the `kv` table; the tick (and the page, when open) collects the results,
+   records usage at half price, and retries any failed request directly.
+5. **Reading flow:** each paper goes unread → read → quizzed. "I've read it → Quiz me" generates a
+   quiz once and stores it (4–5 multiple-choice questions and one free-text question). The page
+   gets the questions without answers; multiple choice is marked on the server and Haiku marks the
+   free-text answer (0–2 points). Wrong answers become review questions due a week later; a right
+   answer closes them, a wrong one moves them another week.
+6. The model can be changed with `"papers_model"` in `data/settings.json`.
+
+### Gym tracker (`gym.py`)
+
+Tables: `gyms`, `gym_exercises` (per gym, since machines differ; one of seven muscle groups),
+`gym_sessions` (one row per "Save session", never overwritten) and `gym_sets` (kg, optional reps).
+The page keeps unsaved values on the phone (`localStorage`), so a reload mid-workout loses nothing.
+"Last time" is the heaviest set of the latest session and its change from the session before.
+Weekly sets and "not trained in 2 weeks" are counted across all gyms. Removing an exercise hides it
+but keeps its history.
+
+### Expenses (`expenses.py`)
+
+Amounts are whole cents (integers), so totals never drift from rounding. Categories live in their
+own table (seeded with Super Market, Entertainment, Transport, Delivery and Other Expenses) with
+emoji, colour and an optional monthly budget; a category can be deleted only when it has no
+expenses. The dashboard's comparison with last month uses the same number of days, so a
+half-finished month is compared fairly. CSV export is per month or everything (`/api/expenses.csv`).
+
 ### Usage dashboard
 
 Two sources are combined into one row shape (time, source, group, session, model, tokens, cost):
@@ -265,8 +321,9 @@ use the exchange rate of the day each cost happened, falling back to the latest 
 - **The server** listens on `127.0.0.1` only, so it isn't reachable from other devices on the
   network. There is no login because it's single-user and local.
 - **Personal data** (`data/`) is excluded from git.
-- **Outgoing traffic** goes only to the Claude API (headlines and prompts, never calendar,
-  check-in or diary content), public news feeds, and the exchange-rate service.
+- **Outgoing traffic** goes only to the Claude API (headlines, paper texts and your quiz answers;
+  never calendar, check-in, diary, gym or expense data), public news feeds, Hugging Face, arXiv,
+  Semantic Scholar, and the exchange-rate service.
 
 ### Operating it
 
@@ -279,6 +336,7 @@ uv run gapa topup 10       # record €10 of new API credit
 uv run gapa credit         # estimated remaining credit
 uv run gapa bus [--date YYYY-MM-DD] [--quiet]   # run the bus check now
 uv run gapa digest [--quiet]                    # (re)generate this week's digest
+uv run gapa papers [--wait]                     # pick this week's papers and send the summary batch
 uv run gapa notify-test    # check notifications work
 ```
 
@@ -289,6 +347,7 @@ Logs are written to `data/logs/server.log` and `data/logs/tick.log`.
 - The bus check relies on news coverage. A small stoppage announced very late may not be in the
   headlines by 21:00.
 - API credit is an estimate: the API doesn't let a key read the account balance.
+- Semantic Scholar's free API is rate limited; when it refuses, papers are scored without citations.
 - "Just opened" means at least 10 minutes without a tick, so very short naps don't count.
 - Prices for older models in `pricing.py` partly assume the usual cache-read ratio. Edit the
   table when prices change.
