@@ -121,12 +121,13 @@ def test_check_reports_a_missing_column(monkeypatch: pytest.MonkeyPatch):
         conn.execute("ALTER TABLE weekly_checkin ADD COLUMN mood INTEGER")
 
     # The code now expects a column the database doesn't have, as if the migration had never run
-    monkeypatch.setattr(db, "MIGRATIONS", [v2_mood])
-    monkeypatch.setattr(db, "SCHEMA_VERSION", 2)
+    current = db.SCHEMA_VERSION
+    monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, v2_mood])
+    monkeypatch.setattr(db, "SCHEMA_VERSION", current + 1)
     db._migrated.add(str(db.DB_FILE))  # pretend this process already migrated it
     problems = db.check()
     assert "weekly_checkin: missing column mood" in problems
-    assert any("version 1" in p for p in problems)
+    assert any(f"version {current}," in p for p in problems)
 
 
 def test_newer_database_is_left_alone(tmp_path: Path):

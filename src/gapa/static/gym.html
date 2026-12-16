@@ -8,6 +8,11 @@
 <link rel="stylesheet" href="/static/gapa.css">
 <style>
   main { max-width: 1320px; }
+  .phase { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); font: 12px var(--mono); color: var(--muted); }
+  .phase .seg { display: inline-flex; gap: 2px; background: var(--surface-2); border-radius: 9px; padding: 2px; }
+  .phase .seg button { padding: 4px 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: 600 12px var(--sans); }
+  .phase .seg button.on { color: var(--accent-text); background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
+  .phase .since { padding-right: 6px; white-space: nowrap; }
   .gyms { display: flex; gap: 8px; align-items: center; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; }
   .gyms button { white-space: nowrap; }
   .gyms button.on { color: var(--accent-text); font-weight: 600; border: 0; background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
@@ -82,7 +87,7 @@
 <div class="app">
   <aside id="nav"></aside>
 <main>
-  <div class="page-title"><h1>Gym</h1><button id="gymMenu" type="button">⋯ Gym</button></div>
+  <div class="page-title"><h1>Gym</h1><div class="phase" id="phase" title="Training phase"></div><button id="gymMenu" type="button">⋯ Gym</button></div>
   <div class="gyms" id="gyms"></div>
   <div class="week" id="week"></div>
   <div id="sections"></div>
@@ -235,7 +240,16 @@ function renderProgress(p) {
       <td class="l">${m.best ? `${esc(m.best.name)} <span class="muted mono">${kgText(m.best.from)}→${kgText(m.best.to)} kg</span>` : '<span class="muted">–</span>'}</td></tr>`).join('')}</table>`;
 }
 
+function renderPhase(p) {
+  const cur = p.current?.phase;
+  const hist = p.history.map(h => `${ddmmyyyy(h.since)}: ${p.phases.find(x => x.key === h.phase)?.label ?? h.phase}`).join('\n');
+  $('phase').title = hist ? 'Phase history\n' + hist : 'Training phase: pick one';
+  $('phase').innerHTML = `Phase <span class="seg">${p.phases.map(x => `<button type="button" data-phase="${x.key}" class="${x.key === cur ? 'on' : ''}">${x.label}</button>`).join('')}</span>`
+    + (p.current ? `<span class="since">since ${ddmmyyyy(p.current.since)}</span>` : '');
+}
+
 async function loadAll() {
+  api('GET', '/api/gym/phase').then(renderPhase);
   gyms = (await api('GET', '/api/gym')).gyms;
   if (!gyms.some(g => g.id === gymId)) gymId = gyms[0]?.id;
   store.set('gapa-gym-current', gymId);
@@ -246,6 +260,12 @@ async function loadAll() {
 document.addEventListener('click', async e => {
   const t = e.target.closest('button');
   if (!t) return;
+  if (t.dataset.phase) {
+    if (t.classList.contains('on')) return;
+    try { renderPhase(await api('PUT', '/api/gym/phase', { phase: t.dataset.phase })); }
+    catch (err) { alert('Could not change the phase: ' + err.message); }
+    return;
+  }
   if (t.dataset.gym) { gymId = +t.dataset.gym; store.set('gapa-gym-current', gymId); loadGym(); return; }
   if (t.id === 'addGym') {
     const name = prompt('Name of the new gym:');

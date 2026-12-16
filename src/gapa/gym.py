@@ -25,6 +25,16 @@ STALE_DAYS = 14  # "not trained in 2 weeks" hint
 TREND_POINTS = 12  # sessions shown in the per-exercise progress chart
 
 
+PHASES = [("cut", "Cut"), ("bulk", "Bulk"), ("maintain", "Maintain")]
+Phase = Literal["cut", "bulk", "maintain"]
+
+
+class PhaseIn(BaseModel):
+    """The training phase from today on."""
+
+    phase: Phase
+
+
 class NameIn(BaseModel):
     """A new or changed name (gym or exercise)."""
 
@@ -51,6 +61,43 @@ class SessionIn(BaseModel):
 
     sets: list[SetIn] = Field(min_length=1, max_length=20)
     date: dt.date | None = None
+
+
+def phase_view() -> dict:
+    """
+    The current training phase and every change before it (all gyms: it's about the person, not the gym).
+
+    :return: {phases: [{key, label}], current: {phase, since} or None, history: [{phase, since}] newest first}
+    """
+    with db.connect() as conn:
+        rows = [
+            {"phase": r["phase"], "since": r["date"]}
+            for r in conn.execute("SELECT date, phase FROM gym_phases ORDER BY date DESC")
+        ]
+    return {"phases": [{"key": k, "label": v} for k, v in PHASES], "current": rows[0] if rows else None, "history": rows}
+
+
+def set_phase(phase: str) -> dict:
+    """
+    Start a phase today. Choosing the current phase again changes nothing; changing it twice in a day keeps the last.
+
+    :param phase: cut, bulk or maintain
+    :return: phase_view() afterwards
+    """
+    today = clock.today().isoformat()
+    with db.connect() as conn:
+        cur = conn.execute("SELECT date, phase FROM gym_phases ORDER BY date DESC LIMIT 1").fetchone()
+        if not cur or cur["phase"] != phase:
+            before = conn.execute("SELECT phase FROM gym_phases WHERE date < ? ORDER BY date DESC LIMIT 1", (today,)).fetchone()
+            if cur and cur["date"] == today and before and before["phase"] == phase:
+                conn.execute("DELETE FROM gym_phases WHERE date = ?", (today,))  # changed back the same day: undo
+            else:
+                conn.execute(
+                    "INSERT INTO gym_phases (date, phase, created_at) VALUES (?, ?, ?) "
+                    "ON CONFLICT(date) DO UPDATE SET phase = excluded.phase, created_at = excluded.created_at",
+                    (today, phase, clock.now().isoformat(timespec="seconds")),
+                )
+    return phase_view()
 
 
 def ensure_default_gym() -> None:
