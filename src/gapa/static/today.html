@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA Today</title>
+<script src="/static/shell.js"></script>
+<link rel="stylesheet" href="/static/gapa.css">
+<style>
+  .hero h1 { margin: 0; font-size: clamp(32px, 4.2vw, 50px); font-weight: 700; letter-spacing: -.035em; line-height: 1.05; }
+  .hero h1 em { font-style: normal; color: var(--accent-2); text-shadow: var(--glow-o); }
+  :root[data-theme="light"] .hero h1 em { text-shadow: none; }
+  .hero .date { margin-top: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 26px; }
+  .chips a { text-decoration: none; }
+  .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
+  .s7 { grid-column: span 7; } .s5 { grid-column: span 5; } .s12 { grid-column: span 12; }
+  @media (max-width: 980px) { .grid > * { grid-column: span 12 !important; } }
+  .card h3 { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .card h3 a, .card h3 small { font: 12px var(--mono); letter-spacing: 0; text-transform: none; color: var(--accent); text-decoration: none; }
+
+  .agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .agenda li { display: grid; grid-template-columns: 70px 1fr auto; gap: 12px; align-items: center; padding: 11px 13px;
+               border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--surface) 50%, transparent); }
+  .agenda .t { font: 500 14px var(--mono); color: var(--accent-2); }
+  .agenda b { display: block; font-weight: 600; }
+  .agenda span.sub { font-size: 13px; color: var(--muted); }
+  .empty { color: var(--muted); padding: 18px 0; }
+  .empty a { color: var(--accent); }
+
+  .bus { display: flex; gap: 14px; align-items: center; }
+  .bus .icon { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-size: 26px; flex-shrink: 0;
+               background: color-mix(in srgb, var(--ok) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent); }
+  .bus .icon.alert { background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+  .bus b { display: block; font-size: 19px; }
+  .bus span { color: var(--muted); font-size: 13px; }
+  .minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+  .mini { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .mini small { display: block; color: var(--muted); font-size: 12px; }
+  .mini b { font: 600 15px var(--mono); }
+
+  .big { font: 600 46px/1 var(--mono); letter-spacing: -.04em; background: linear-gradient(90deg, var(--accent-2), var(--accent));
+         -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .usage-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+  .usage-top .split { text-align: right; font-size: 13px; color: var(--muted); }
+  .usage-top .split b { color: var(--text); font-family: var(--mono); font-weight: 500; }
+  .bars { display: flex; align-items: flex-end; gap: 8px; height: 96px; margin-top: 18px; }
+  .bars > div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+  .bars i { display: block; width: 100%; max-width: 26px; min-height: 3px; border-radius: 4px 4px 0 0;
+            background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 25%, transparent)); }
+  .bars > div.today i { background: linear-gradient(180deg, var(--accent-2), color-mix(in srgb, var(--accent-2) 25%, transparent)); box-shadow: var(--glow-o); }
+  .bars span { font: 11px var(--mono); color: var(--muted); }
+
+  .lead { font-size: 17px; line-height: 1.5; margin: 0 0 14px; }
+  .stories { list-style: none; padding: 0; margin: 0; display: grid; gap: 9px; }
+  .stories li { display: flex; gap: 12px; align-items: baseline; }
+  .stories .n { font: 13px var(--mono); color: var(--accent); }
+  .terms { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .terms span { font: 12px var(--mono); padding: 3px 9px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--accent-2) 45%, transparent); color: var(--accent-2); }
+  .terms span:nth-child(2n) { border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
+
+  .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 34px; }
+  @media (max-width: 700px) { .scores { grid-template-columns: 1fr; } }
+  .score { display: grid; grid-template-columns: 84px 1fr 24px; gap: 10px; align-items: center; font-size: 13px; color: var(--muted); }
+  .score .track { height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+  .score .track i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .score b { text-align: right; font: 500 13px var(--mono); color: var(--text); }
+  .cta { display: inline-flex; margin-top: 18px; text-decoration: none; }
+</style>
+</head>
+<body data-page="today">
+<div class="app">
+  <aside id="nav"></aside>
+  <main>
+    <section class="hero">
+      <h1 id="greet">…</h1>
+      <div class="date eyebrow" id="date"></div>
+      <div class="chips" id="chips"></div>
+    </section>
+
+    <div class="grid">
+      <section class="card s7"><h3>Today &amp; tomorrow <a href="/calendar">open calendar →</a></h3><div id="agenda"></div></section>
+      <section class="card s5"><h3>Bus watch <small id="busWhen"></small></h3><div id="bus"></div></section>
+      <section class="card s5"><h3>AI usage <a href="/usage">this week →</a></h3><div id="usage"></div></section>
+      <section class="card s7"><h3>AI digest <a href="/digest" id="digestWeek">read →</a></h3><div id="digest"></div></section>
+      <section class="card s12"><h3>Your week, in numbers <a href="/checkin" id="checkinWeek">check-in →</a></h3><div id="checkin"></div></section>
+    </div>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = v => v === 0 ? '€0' : v < 0.0001 ? '<€0.0001' : '€' + v.toFixed(v < 0.01 ? 4 : v < 1 ? 3 : 2);
+const tok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+const fmtDay = iso => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+
+async function load() {
+  const d = await (await fetch('/api/today')).json();
+  const now = new Date(d.now);
+  $('greet').innerHTML = `${esc(d.greeting)}, <em>welcome back</em>.`;
+  $('date').textContent = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · Athens ' +
+    now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Athens' });
+
+  // status chips
+  const b = d.bus.latest, chips = [];
+  if (b) {
+    const found = b.status === 'strike' || b.status === 'work_stoppage';
+    chips.push(`<span class="chip"><span class="dot ${found ? 'r' : ''}"></span>${found ? 'Bus ' + b.status.replace('_', ' ') + ' ' + fmtDay(b.target) : 'Buses normal · ' + fmtDay(b.target)}</span>`);
+  }
+  const c = d.checkin;
+  chips.push(c.due_week ? `<a class="chip" href="/checkin"><span class="dot o"></span>Check-in waiting for you</a>`
+    : c.this_done ? `<span class="chip"><span class="dot p"></span>Check-in done for ${esc(c.this_target)}</span>`
+    : `<span class="chip"><span class="dot p"></span>Check-in opens Saturday</span>`);
+  if (d.digest) chips.push(`<a class="chip" href="/digest"><span class="dot o"></span>Digest ${esc(d.digest.week_id)} ready</a>`);
+  $('chips').innerHTML = chips.join('');
+
+  // agenda
+  const when = e => {
+    if (e.allDay) return new Date(e.start + 'T00:00').toDateString() === now.toDateString() ? 'All day' : 'Tmrw';
+    const s = new Date(e.start);
+    return s.toDateString() === now.toDateString() ? s.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+      : s.toLocaleDateString('en-GB', { weekday: 'short' });
+  };
+  const sub = e => [e.allDay ? '' : (new Date(e.start).toDateString() !== now.toDateString()
+    ? 'Tomorrow ' + new Date(e.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''), e.extendedProps.location]
+    .filter(Boolean).join(' · ');
+  $('agenda').innerHTML = d.agenda.length ? `<ul class="agenda">${d.agenda.map(e => `
+      <li><span class="t">${when(e)}</span><span><b>${esc(e.title)}</b><span class="sub">${esc(sub(e)) || '&nbsp;'}</span></span>
+      ${e.extendedProps.remind_minutes?.length ? `<span class="tag">⏰ ${e.extendedProps.remind_minutes.length}</span>` : '<span></span>'}</li>`).join('')}</ul>`
+    : `<div class="empty">Nothing planned for today or tomorrow. <a href="/calendar">Add something →</a></div>`;
+
+  // bus
+  $('busWhen').textContent = b ? 'checked ' + new Date(b.checked_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  const found = b && (b.status === 'strike' || b.status === 'work_stoppage');
+  $('bus').innerHTML = (b ? `
+      <div class="bus"><div class="icon ${found ? 'alert' : ''}">🚌</div>
+        <div><b>${found ? (b.status === 'strike' ? 'Strike' : 'Work stoppage') + (b.hours ? ' ' + esc(b.hours) : '') : b.status === 'unclear' ? 'Unclear' : 'No strike'}</b>
+        <span>${fmtDay(b.target)} · ${esc(b.summary)}</span></div></div>`
+    : `<div class="empty">No bus check yet. The first one runs on the next Sun–Thu evening at 21:00.</div>`) + `
+      <div class="minis"><div class="mini"><small>Next check</small><b>${esc(d.bus.next_check)}</b></div>
+        <div class="mini"><small>This month</small><b>${d.bus.month_checks} checks</b></div>
+        <div class="mini"><small>Strikes found</small><b>${d.bus.month_found}</b></div></div>`;
+
+  // usage
+  const t = d.usage.totals, max = Math.max(...d.usage.days.map(x => x.cost), 0);
+  const todayLabel = now.toLocaleDateString('en-GB', { weekday: 'short' }) + ' ' + now.getDate();
+  $('usage').innerHTML = `
+    <div class="usage-top"><div><div class="big">${money(t.cost)}</div><div class="muted" style="margin-top:8px;font-size:13px">${tok(t.tokens)} tokens · ${t.calls} calls</div></div>
+      <div class="split">GAPA jobs <b>${money(t.gapa)}</b><br>Claude Code <b>${money(t.claude_code)}</b></div></div>
+    <div class="bars" role="img" aria-label="Cost per day this week">${d.usage.days.map(x => `
+      <div class="${x.label === todayLabel ? 'today' : ''}" title="${esc(x.label)} · ${money(x.cost)}">
+        <i style="height:${max ? Math.max(3, 100 * x.cost / max) : 3}%"></i><span>${esc(x.label.split(' ')[0])}</span></div>`).join('')}</div>`;
+
+  // digest
+  const g = d.digest;
+  $('digestWeek').textContent = g ? `${g.week_id} →` : 'read →';
+  $('digest').innerHTML = g ? `
+    <p class="lead">${esc(g.sentence)}</p>
+    <ol class="stories">${g.stories.map((s, i) => `<li><span class="n">0${i + 1}</span>${esc(s)}</li>`).join('')}</ol>
+    <div class="terms">${g.terms.slice(0, 5).map(x => `<span>${esc(x)}</span>`).join('')}${g.terms.length > 5 ? `<span>+${g.terms.length - 5} terms</span>` : ''}</div>`
+    : `<div class="empty">The first digest arrives on Friday.</div>`;
+
+  // check-in
+  const last = c.last;
+  $('checkinWeek').textContent = last ? `${last.week_id} →` : 'check-in →';
+  const sc = (label, v, max = 10) => `<div class="score"><span>${label}</span><span class="track"><i style="width:${Math.min(100, 100 * v / max)}%"></i></span><b>${v ?? '–'}</b></div>`;
+  $('checkin').innerHTML = (last ? `<div class="scores">
+      ${sc('Calm', last.stress_free)}${sc('Social', last.social)}${sc('Happy', last.happy)}${sc('Unusual', last.unexpected)}
+      ${sc('Energy', last.physical)}${sc('Went out', last.times_out, Math.max(7, last.times_out))}</div>`
+    : `<div class="empty">No check-ins yet. Your first one opens on Saturday.</div>`)
+    + (c.due_week || !c.this_done ? `<a class="cta" href="/checkin"><button class="primary">${c.due_week ? 'Start this week’s check-in →' : 'Open check-in →'}</button></a>` : '');
+}
+load();
+</script>
+</body>
+</html>

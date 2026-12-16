@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA Usage</title>
+<script src="/static/shell.js"></script>
+<link rel="stylesheet" href="/static/gapa.css">
+<style>
+  :root {
+    --s-opus: #3987e5; --s-sonnet: #d95926; --s-haiku: #199e70; --s-fable: #9085e9; --s-other: #898781;
+    --grid: rgba(255,255,255,.07); --axis: rgba(255,255,255,.16); --axis-text: #8d84a8;
+  }
+  :root[data-theme="light"] {
+    --s-opus: #2a78d6; --s-sonnet: #eb6834; --s-haiku: #1baf7a; --s-fable: #6250d6; --s-other: #898781;
+    --grid: #ebe7f3; --axis: #d3cde0; --axis-text: #7d7696;
+  }
+  .filters { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+  .filters h2 { font-size: 18px; margin: 0 6px; min-width: 220px; text-align: center; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button { border: 0; border-radius: 0; padding: 6px 12px; background: none; }
+  .seg button.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .filters select { width: auto; padding: 6px 10px; background: var(--surface); }
+  .navbtn { padding: 6px 10px; }
+  .spacer { flex: 1; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .tile { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .tile:first-child .v { background: linear-gradient(90deg, var(--accent-2), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tile .k { font-size: 13px; color: var(--muted); }
+  .tile .v { font: 600 26px var(--mono); letter-spacing: -.03em; margin-top: 4px; }
+  .tile .n { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .meter { height: 6px; border-radius: 3px; background: var(--bg); margin-top: 8px; overflow: hidden; }
+  .meter > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 3px; }
+  .meter.low > div { background: var(--danger); }
+
+  .card h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .card + .card { margin-top: 16px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; color: var(--text); margin-bottom: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  #chart { position: relative; }
+  #chart svg { display: block; width: 100%; }
+  #chart text { font: 11px var(--mono); fill: var(--axis-text); font-variant-numeric: tabular-nums; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+         border-radius: 8px; padding: 8px 10px; font-size: 13px; box-shadow: 0 4px 14px rgb(0 0 0 / .12);
+         white-space: nowrap; z-index: 2; }
+  .tip b { display: block; margin-bottom: 4px; }
+  .tip .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+  .tip i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 6px; }
+  .empty { color: var(--muted); padding: 24px 0; text-align: center; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 7px 8px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  td:first-child, th:first-child { text-align: left; }
+  td.l, th.l { text-align: left; }
+  td.wrap { white-space: normal; min-width: 180px; }
+  .table-wrap { overflow-x: auto; }
+  .badge { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
+  .swatch { width: 9px; height: 9px; border-radius: 2px; display: inline-block; margin-right: 6px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+  .two .card + .card { margin-top: 0; }
+  @media (max-width: 800px) { .two { grid-template-columns: minmax(0, 1fr); } .filters h2 { min-width: 0; } }
+</style>
+</head>
+<body data-page="usage">
+<div class="app">
+  <aside id="nav"></aside>
+
+<main>
+  <div class="page-title"><h1>Usage</h1></div>
+  <div class="filters">
+    <div class="seg" id="kind">
+      <button data-v="day">Day</button><button data-v="week">Week</button><button data-v="month">Month</button>
+    </div>
+    <button class="navbtn" id="prev" title="Previous">‹</button>
+    <h2 id="title">…</h2>
+    <button class="navbtn" id="next" title="Next">›</button>
+    <button class="navbtn" id="today">Today</button>
+    <span class="spacer"></span>
+    <select id="source" aria-label="Source">
+      <option value="all">All usage</option>
+      <option value="gapa">GAPA jobs (API)</option>
+      <option value="claude_code">Claude Code sessions</option>
+    </select>
+    <div class="seg" id="currency"><button data-v="EUR">€</button><button data-v="USD">$</button></div>
+  </div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card">
+    <h3>Cost by model</h3>
+    <div class="legend" id="legend"></div>
+    <div id="chart"></div>
+  </section>
+
+  <div class="two">
+    <section class="card">
+      <h3>By model</h3>
+      <div class="table-wrap"><table id="models"></table></div>
+    </section>
+    <section class="card">
+      <h3>By job / project</h3>
+      <div class="table-wrap"><table id="groups"></table></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h3>Claude Code sessions</h3>
+    <div class="table-wrap"><table id="sessions"></table></div>
+  </section>
+
+  <p class="muted" style="font-size:12px;margin:14px 2px">
+    GAPA jobs are real API charges paid from your API credit. Claude Code sessions are covered by your Pro plan; their cost
+    is what the same tokens would cost on the API (equivalent cost), shown so you can see how much you use.
+    <span id="rate"></span>
+  </p>
+</main>
+</div>
+
+<script>
+const state = { kind: 'week', anchor: null, currency: 'EUR', source: 'all' };
+try { Object.assign(state, JSON.parse(localStorage.getItem('gapa-usage') || '{}'), { anchor: null }); } catch {}
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const family = m => ['opus', 'sonnet', 'haiku', 'fable'].find(f => m.includes(f)) || 'other';
+const color = m => css(`--s-${family(m)}`);
+let data = null;
+
+function money(v, digits) {
+  const sym = state.currency === 'EUR' ? '€' : '$';
+  if (v === 0) return sym + '0';
+  if (Math.abs(v) < 0.0001) return '<' + sym + '0.0001';
+  const d = digits ?? (Math.abs(v) < 0.01 ? 4 : Math.abs(v) < 1 ? 3 : 2);
+  return sym + v.toFixed(d);
+}
+const tok = n => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+
+function shift(n) {
+  const d = new Date((data?.anchor || new Date().toISOString().slice(0, 10)) + 'T12:00');
+  if (state.kind === 'day') d.setDate(d.getDate() + n);
+  else if (state.kind === 'week') d.setDate(d.getDate() + 7 * n);
+  else { d.setDate(1); d.setMonth(d.getMonth() + n); }
+  state.anchor = d.toISOString().slice(0, 10);
+  load();
+}
+
+async function load() {
+  try { localStorage.setItem('gapa-usage', JSON.stringify({ kind: state.kind, currency: state.currency, source: state.source })); } catch {}
+  for (const b of document.querySelectorAll('#kind button')) b.classList.toggle('on', b.dataset.v === state.kind);
+  for (const b of document.querySelectorAll('#currency button')) b.classList.toggle('on', b.dataset.v === state.currency);
+  $('source').value = state.source;
+  const q = new URLSearchParams({ kind: state.kind, currency: state.currency, source: state.source });
+  if (state.anchor) q.set('anchor', state.anchor);
+  const r = await fetch('/api/usage?' + q);
+  data = await r.json();
+  render();
+}
+
+function render() {
+  const d = data, t = d.totals, c = d.credit;
+  $('title').textContent = d.title;
+  const sym = state.currency === 'EUR' ? '€' : '$';
+  const credit = state.currency === 'EUR' ? c.remaining_eur : c.remaining_eur / d.rate_usd_to_eur;
+  const loaded = state.currency === 'EUR' ? c.loaded_eur : c.loaded_eur / d.rate_usd_to_eur;
+  const pct = Math.max(0, Math.min(100, 100 * c.remaining_eur / (c.loaded_eur || 1)));
+  $('tiles').innerHTML = `
+    <div class="tile"><div class="k">Total</div><div class="v">${money(t.cost)}</div><div class="n">${t.calls} model calls</div></div>
+    <div class="tile"><div class="k">GAPA jobs · real</div><div class="v">${money(t.gapa)}</div><div class="n">paid from API credit</div></div>
+    <div class="tile"><div class="k">Claude Code · equivalent</div><div class="v">${money(t.claude_code)}</div><div class="n">covered by Pro plan</div></div>
+    <div class="tile"><div class="k">Tokens</div><div class="v">${tok(t.tokens)}</div><div class="n">input + output + cache</div></div>
+    <div class="tile"><div class="k">API credit left (est.)</div><div class="v">${money(credit, 2)}</div>
+      <div class="n">of ${sym}${loaded.toFixed(2)} loaded</div>
+      <div class="meter ${c.remaining_eur < c.warn_below_eur ? 'low' : ''}"><div style="width:${pct}%"></div></div></div>`;
+  $('rate').textContent = `Rate used: 1 USD = ${d.rate_usd_to_eur.toFixed(4)} EUR (ECB, per day of use).`;
+
+  // legend: series = models present this period, in a fixed family order
+  const order = ['fable', 'opus', 'sonnet', 'haiku', 'other'];
+  const series = d.models.map(m => m.model).sort((a, b) => order.indexOf(family(a)) - order.indexOf(family(b)) || a.localeCompare(b));
+  const label = Object.fromEntries(d.models.map(m => [m.model, m.label]));
+  $('legend').innerHTML = series.length >= 2
+    ? series.map(m => `<span><i style="background:${color(m)}"></i>${esc(label[m])}</span>`).join('') : '';
+  drawChart(series, label);
+
+  $('models').innerHTML = d.models.length ? `
+    <tr><th>Model</th><th>Input</th><th>Output</th><th>Cache read</th><th>Cache write</th><th>Searches</th><th>Cost</th></tr>
+    ${d.models.map(m => `<tr><td><span class="swatch" style="background:${color(m.model)}"></span>${esc(m.label)}</td>
+      <td>${tok(m.input)}</td><td>${tok(m.output)}</td><td>${tok(m.cache_read)}</td><td>${tok(m.cache_write)}</td>
+      <td>${m.searches}</td><td><b>${money(m.cost)}</b></td></tr>`).join('')}` : '<tr><td class="muted">No usage in this period.</td></tr>';
+
+  $('groups').innerHTML = d.groups.length ? `
+    <tr><th>Name</th><th class="l">Source</th><th>Calls</th><th>Tokens</th><th>Cost</th></tr>
+    ${d.groups.map(g => `<tr><td>${esc(g.name)}</td><td class="l"><span class="badge">${g.source === 'gapa' ? 'GAPA job' : 'Claude Code'}</span></td>
+      <td>${g.calls}</td><td>${tok(g.tokens)}</td><td><b>${money(g.cost)}</b></td></tr>`).join('')}` : '<tr><td class="muted">No usage in this period.</td></tr>';
+
+  const when = s => new Date(s).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('sessions').innerHTML = d.sessions.length ? `
+    <tr><th>Session</th><th class="l">Project</th><th class="l">Models</th><th class="l">Last active</th><th>Messages</th><th>Tokens</th><th>Cost</th></tr>
+    ${d.sessions.map(s => `<tr><td class="wrap">${esc(s.title)}</td><td class="l">${esc(s.project)}</td><td class="l">${esc(s.models.join(', '))}</td>
+      <td class="l">${when(s.last)}</td><td>${s.calls}</td><td>${tok(s.tokens)}</td><td><b>${money(s.cost)}</b></td></tr>`).join('')}`
+    : `<tr><td class="muted">${state.source === 'gapa' ? 'Hidden by the source filter.' : 'No Claude Code sessions in this period.'}</td></tr>`;
+}
+
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+
+function drawChart(series, label) {
+  const el = $('chart');
+  const buckets = data.buckets;
+  const totals = buckets.map(b => series.reduce((s, m) => s + (b.values[m] || 0), 0));
+  const max = Math.max(...totals);
+  if (!(max > 0)) { el.innerHTML = '<div class="empty">No usage in this period.</div>'; return; }
+  const W = el.clientWidth || 800, H = 240, padL = 56, padR = 8, padT = 10, padB = 26;
+  const iw = W - padL - padR, ih = H - padT - padB;
+  const ymax = niceMax(max), ticks = 4;
+  const slot = iw / buckets.length, bw = Math.max(3, Math.min(36, slot * 0.62));
+  const y = v => padT + ih - (v / ymax) * ih;
+  const every = Math.ceil(buckets.length / Math.max(1, Math.floor(iw / 44)));
+  let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Cost per ${state.kind === 'day' ? 'hour' : 'day'}, stacked by model">`;
+  for (let i = 0; i <= ticks; i++) {
+    const v = ymax * i / ticks, yy = y(v);
+    svg += `<line x1="${padL}" x2="${W - padR}" y1="${yy}" y2="${yy}" stroke="${i ? css('--grid') : css('--axis')}" stroke-width="1"/>`;
+    svg += `<text x="${padL - 8}" y="${yy + 4}" text-anchor="end">${money(v, ymax < 0.05 ? 3 : 2)}</text>`;
+  }
+  buckets.forEach((b, i) => {
+    const cx = padL + slot * i + slot / 2, x = cx - bw / 2;
+    let base = 0;
+    const present = series.filter(m => (b.values[m] || 0) > 0);
+    present.forEach((m, k) => {
+      const v = b.values[m], y0 = y(base), y1 = y(base + v);
+      const h = Math.max(1, y0 - y1 - (k > 0 ? 2 : 0));              // 2px surface gap between stacked segments
+      const top = y0 - (k > 0 ? 2 : 0) - h;
+      if (k === present.length - 1) {                                  // rounded data-end on the top segment
+        const r = Math.min(4, h, bw / 2);
+        svg += `<path d="M${x},${top + h} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${top + h} Z" fill="${color(m)}"/>`;
+      } else {
+        svg += `<rect x="${x}" y="${top}" width="${bw}" height="${h}" fill="${color(m)}"/>`;
+      }
+      base += v;
+    });
+    if (i % every === 0) svg += `<text x="${cx}" y="${H - 8}" text-anchor="middle">${esc(b.label)}</text>`;
+    svg += `<rect class="hit" data-i="${i}" x="${padL + slot * i}" y="${padT}" width="${slot}" height="${ih}" fill="transparent"/>`;
+  });
+  svg += '</svg>';
+  el.innerHTML = svg + '<div class="tip hidden" id="tip"></div>';
+
+  const tip = $('tip');
+  el.querySelectorAll('.hit').forEach(h => {
+    h.addEventListener('mouseenter', () => {
+      const b = buckets[+h.dataset.i], total = totals[+h.dataset.i];
+      const rows = series.filter(m => b.values[m]).map(m =>
+        `<div class="row"><span><i style="background:${color(m)}"></i>${esc(label[m])}</span><span>${money(b.values[m])}</span></div>`).join('');
+      tip.innerHTML = `<b>${state.kind === 'day' ? b.label + ':00' : esc(b.label)} · ${money(total)}</b>${rows || '<span class="muted">No usage</span>'}`;
+      tip.classList.remove('hidden');
+      h.setAttribute('fill', css('--grid')); h.setAttribute('fill-opacity', '0.35');
+      const bx = +h.getAttribute('x') + +h.getAttribute('width') / 2;
+      const scale = el.clientWidth / W;
+      const left = Math.min(Math.max(0, bx * scale - tip.offsetWidth / 2), el.clientWidth - tip.offsetWidth);
+      tip.style.left = left + 'px'; tip.style.top = '0px';
+    });
+    h.addEventListener('mouseleave', () => { tip.classList.add('hidden'); h.setAttribute('fill', 'transparent'); });
+  });
+}
+
+document.querySelectorAll('#kind button').forEach(b => b.onclick = () => { state.kind = b.dataset.v; load(); });
+document.querySelectorAll('#currency button').forEach(b => b.onclick = () => { state.currency = b.dataset.v; load(); });
+$('source').onchange = e => { state.source = e.target.value; load(); };
+$('prev').onclick = () => shift(-1);
+$('next').onclick = () => shift(1);
+$('today').onclick = () => { state.anchor = null; load(); };
+window.addEventListener('gapa:theme', () => data && render());
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => data && render(), 150); });
+load();
+</script>
+</body>
+</html>

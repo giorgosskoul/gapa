@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA Check-in</title>
+<script src="/static/shell.js"></script>
+<link rel="stylesheet" href="/static/gapa.css">
+<style>
+  main { max-width: 760px; }
+  .week-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .week-nav h2 { margin: 0; font-size: clamp(22px, 2.6vw, 30px); font-weight: 700; letter-spacing: -.03em; flex: 1; }
+  .week-nav button { padding: 6px 12px; }
+  .status { font-size: 13px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--border); }
+  .status.done { color: var(--ok); border-color: var(--ok); }
+  section { margin-bottom: 22px; }
+  section h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+               margin: 0 0 10px; font-weight: 600; }
+
+  .score { display: grid; grid-template-columns: 1fr 44px; gap: 2px 12px; align-items: center; margin-bottom: 14px; }
+  .score .q { grid-column: 1 / -1; color: var(--text); font-size: 15px; }
+  .score input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--accent); }
+  .score output { font: 600 20px var(--mono); color: var(--accent-2); text-align: right; font-variant-numeric: tabular-nums; }
+  .score .ends { grid-column: 1; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .yn { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .yn:last-child { border-bottom: 0; }
+  .yn .q { font-size: 15px; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+  .seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .seg label { display: block; padding: 6px 16px; cursor: pointer; color: var(--text); font-size: 14px; }
+  .seg input:checked + label { background: linear-gradient(90deg, var(--accent-2), var(--accent)); color: var(--accent-text); font-weight: 600; }
+  .seg input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .sub { padding: 4px 0 10px 18px; border-left: 2px solid var(--border); margin-left: 4px; }
+
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .actions .spacer { flex: 1; }
+  .msg { font-size: 14px; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--danger); }
+
+  .entry { border-top: 1px solid var(--border); padding: 10px 0; white-space: pre-wrap; }
+  .entry small { display: block; color: var(--muted); margin-bottom: 4px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: center; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; }
+  td:first-child, th:first-child { text-align: left; }
+  .table-wrap { overflow-x: auto; }
+  a { color: var(--accent); }
+  @media (max-width: 640px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body data-page="checkin">
+<div class="app">
+  <aside id="nav"></aside>
+
+<main>
+  <div class="week-nav">
+    <button type="button" id="prevWeek" title="Previous week">‹</button>
+    <h2 id="weekTitle">…</h2>
+    <span class="status" id="status"></span>
+    <button type="button" id="nextWeek" title="Next week">›</button>
+  </div>
+
+  <form id="form" class="card">
+    <section>
+      <h3>How was your week?</h3>
+      <div id="scores"></div>
+    </section>
+
+    <section>
+      <h3>Numbers</h3>
+      <div class="grid2">
+        <label>Weight (kg) <input type="number" name="weight_kg" step="0.1" min="20" max="300" inputmode="decimal"></label>
+        <label>Times you went out <input type="number" name="times_out" min="0" max="50" step="1" required inputmode="numeric"></label>
+      </div>
+    </section>
+
+    <section>
+      <h3>This week, did you…</h3>
+      <div id="yesno"></div>
+      <div class="sub hidden" id="tmDetails">
+        <div class="yn"><span class="q">Did you give a speech?</span>
+          <span class="seg" data-name="tm_speech"></span></div>
+        <label style="margin-top:8px">Role (if any)
+          <input name="tm_role" list="tmRoles" placeholder="e.g. Timer, Evaluator, Table Topics Master" autocomplete="off">
+        </label>
+        <datalist id="tmRoles">
+          <option>Toastmaster of the Evening</option><option>Table Topics Master</option>
+          <option>General Evaluator</option><option>Evaluator</option><option>Timer</option>
+          <option>Ah-Counter</option><option>Grammarian</option><option>Table Topics speaker</option>
+        </datalist>
+      </div>
+    </section>
+
+    <section>
+      <h3>Where were you most of the week?</h3>
+      <label>Location <input name="main_location" list="locations" placeholder="e.g. Athens" autocomplete="off"></label>
+      <datalist id="locations"></datalist>
+    </section>
+
+    <div class="actions">
+      <button type="submit" class="primary" id="saveBtn">Save check-in</button>
+      <span class="msg" id="msg"></span>
+      <span class="spacer"></span>
+      <button type="button" id="snoozeBtn">Remind me Monday</button>
+      <button type="button" id="skipBtn">Skip this week</button>
+    </div>
+  </form>
+
+  <section class="card" style="margin-top:18px">
+    <h3>Diary <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· optional</span></h3>
+    <p class="muted" style="margin:0 0 10px;font-size:14px">A few lines about your week: what happened, how you felt, anything you want to remember.</p>
+    <textarea id="diaryText" rows="6" placeholder="This week…"></textarea>
+    <div class="actions" style="margin-top:10px">
+      <button type="button" class="primary" id="diaryBtn">Save diary entry</button>
+      <span class="msg" id="diaryMsg"></span>
+    </div>
+    <div id="diaryEntries" style="margin-top:12px"></div>
+  </section>
+
+  <section class="card" style="margin-top:18px">
+    <div style="display:flex;align-items:baseline;justify-content:space-between">
+      <h3>Recent weeks</h3>
+      <a href="/api/checkins.csv">Export all (CSV)</a>
+    </div>
+    <div class="table-wrap"><table id="history"></table></div>
+  </section>
+</main>
+</div>
+
+<script>
+const SCORES = [
+  ['stress_free', 'How stress-free did you feel?', 'very stressed', 'totally calm'],
+  ['happy', 'How happy / pleased did you feel?', 'very unhappy', 'very happy'],
+  ['physical', 'How good did you feel physically?', 'exhausted', 'great shape'],
+  ['social', 'How much did you socialize?', 'not at all', 'a lot'],
+  ['unexpected', 'How unexpected / out of the ordinary was it?', 'routine', 'very unusual'],
+];
+const YESNO = [
+  ['psychologist', 'Have a psychologist session?'],
+  ['dnd', 'Play D&D?'],
+  ['toastmasters', 'Go to a Toastmasters meeting?'],
+];
+const form = document.getElementById('form');
+let week = null;
+
+// ---- build form controls ----
+document.getElementById('scores').innerHTML = SCORES.map(([k, q, lo, hi]) => `
+  <div class="score">
+    <span class="q">${q}</span>
+    <input type="range" name="${k}" min="1" max="10" value="5" aria-label="${q}">
+    <output id="out_${k}">5</output>
+    <span class="ends"><span>1 · ${lo}</span><span>${hi} · 10</span></span>
+  </div>`).join('');
+for (const [k] of SCORES) form[k].addEventListener('input', e => document.getElementById('out_' + k).textContent = e.target.value);
+
+function segHTML(name, required = true) {
+  return ['yes', 'no'].map(v => `<input type="radio" id="${name}_${v}" name="${name}" value="${v}" ${required ? 'required' : ''}>
+    <label for="${name}_${v}">${v === 'yes' ? 'Yes' : 'No'}</label>`).join('');
+}
+document.getElementById('yesno').innerHTML = YESNO.map(([k, q]) =>
+  `<div class="yn"><span class="q">${q}</span><span class="seg">${segHTML(k)}</span></div>`).join('');
+document.querySelector('[data-name=tm_speech]').innerHTML = segHTML('tm_speech', false);
+const tmDetails = document.getElementById('tmDetails');
+form.addEventListener('change', e => {
+  if (e.target.name === 'toastmasters') tmDetails.classList.toggle('hidden', e.target.value !== 'yes');
+});
+
+// ---- helpers ----
+const api = async (method, url, body) => {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail?.[0]?.msg || r.statusText);
+  return r.json();
+};
+const setRadio = (name, val) => { const el = document.getElementById(`${name}_${val ? 'yes' : 'no'}`); if (el) el.checked = true; };
+const flash = (id, text, ok = true) => { const m = document.getElementById(id); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err'); };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function shiftWeek(w, n) {
+  const [y, wk] = w.split('-W').map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const mon = new Date(jan4); mon.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (wk - 1 + n) * 7);
+  const t = new Date(mon); t.setUTCDate(mon.getUTCDate() + 3);              // Thursday decides the ISO year
+  const y2 = t.getUTCFullYear(), first = new Date(Date.UTC(y2, 0, 4));
+  const w2 = 1 + Math.round(((t - first) / 864e5 - 3 + ((first.getUTCDay() + 6) % 7)) / 7);
+  return `${y2}-W${String(w2).padStart(2, '0')}`;
+}
+
+// ---- load a week ----
+async function load(weekId) {
+  const s = await api('GET', '/api/checkin' + (weekId ? `?week_id=${weekId}` : ''));
+  week = s.week_id;
+  history.replaceState(null, '', `/checkin?week=${week}`);
+  document.getElementById('weekTitle').textContent = `Week ${week.split('-W')[1]} · ${s.week_range}`;
+  const st = document.getElementById('status');
+  st.textContent = s.answers ? 'Done ✓' : 'Not answered yet';
+  st.classList.toggle('done', !!s.answers);
+  document.getElementById('msg').textContent = '';
+  document.getElementById('diaryMsg').textContent = '';
+  document.getElementById('locations').innerHTML = s.locations.map(l => `<option value="${esc(l)}">`).join('');
+
+  form.reset();
+  const a = s.answers;
+  for (const [k] of SCORES) { form[k].value = a ? a[k] : 5; document.getElementById('out_' + k).textContent = form[k].value; }
+  form.weight_kg.value = a?.weight_kg ?? '';
+  form.times_out.value = a?.times_out ?? '';
+  form.main_location.value = a ? (a.main_location ?? '') : (s.last_location ?? '');
+  form.tm_role.value = a?.tm_role ?? '';
+  if (a) { for (const [k] of YESNO) setRadio(k, a[k]); setRadio('tm_speech', a.tm_speech); }
+  tmDetails.classList.toggle('hidden', !a?.toastmasters);
+  document.getElementById('saveBtn').textContent = a ? 'Update check-in' : 'Save check-in';
+
+  document.getElementById('diaryEntries').innerHTML = s.diary.map(d =>
+    `<div class="entry"><small>${new Date(d.created_at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>${esc(d.text)}</div>`).join('');
+
+  const yn = v => v ? '✓' : '·';
+  document.getElementById('history').innerHTML = s.history.length ? `
+    <tr><th>Week</th><th>Calm</th><th>Happy</th><th>Body</th><th>Social</th><th>Unusual</th><th>kg</th><th>Out</th><th>Psy</th><th>D&amp;D</th><th>TM</th><th>Where</th></tr>
+    ${s.history.map(h => `<tr><td><a href="#" data-week="${h.week_id}">${h.week_id}</a></td><td>${h.stress_free}</td><td>${h.happy}</td><td>${h.physical}</td>
+      <td>${h.social}</td><td>${h.unexpected}</td><td>${h.weight_kg ?? ''}</td><td>${h.times_out}</td><td>${yn(h.psychologist)}</td>
+      <td>${yn(h.dnd)}</td><td>${h.toastmasters ? (h.tm_speech ? 'speech' : (esc(h.tm_role) || '✓')) : '·'}</td><td>${esc(h.main_location)}</td></tr>`).join('')}`
+    : '<tr><td class="muted">No check-ins yet.</td></tr>';
+}
+
+// ---- actions ----
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const yes = n => form.querySelector(`input[name=${n}]:checked`)?.value === 'yes';
+  const body = {
+    week_id: week,
+    ...Object.fromEntries(SCORES.map(([k]) => [k, +form[k].value])),
+    weight_kg: form.weight_kg.value ? +form.weight_kg.value : null,
+    times_out: +form.times_out.value,
+    psychologist: yes('psychologist'), dnd: yes('dnd'), toastmasters: yes('toastmasters'),
+    tm_speech: yes('tm_speech'), tm_role: form.tm_role.value.trim() || null,
+    main_location: form.main_location.value.trim() || null,
+  };
+  try { await api('POST', '/api/checkin', body); await load(week); flash('msg', 'Saved ✓'); }
+  catch (err) { flash('msg', 'Could not save: ' + err.message, false); }
+});
+document.getElementById('snoozeBtn').onclick = async () => {
+  await api('POST', `/api/checkin/${week}/snooze`); flash('msg', "OK, I'll ask again on Monday.");
+};
+document.getElementById('skipBtn').onclick = async () => {
+  if (!confirm('Skip this week? You won\'t be asked again (you can still fill it in here later).')) return;
+  await api('POST', `/api/checkin/${week}/skip`); flash('msg', 'Skipped this week.');
+};
+document.getElementById('diaryBtn').onclick = async () => {
+  const text = document.getElementById('diaryText').value.trim();
+  if (!text) return flash('diaryMsg', 'Write something first 🙂', false);
+  try { await api('POST', '/api/diary', { week_id: week, text }); document.getElementById('diaryText').value = ''; await load(week); flash('diaryMsg', 'Saved ✓'); }
+  catch (err) { flash('diaryMsg', 'Could not save: ' + err.message, false); }
+};
+document.getElementById('prevWeek').onclick = () => load(shiftWeek(week, -1));
+document.getElementById('nextWeek').onclick = () => load(shiftWeek(week, 1));
+document.getElementById('history').addEventListener('click', e => {
+  const w = e.target.dataset?.week; if (w) { e.preventDefault(); load(w); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
+
+load(new URLSearchParams(location.search).get('week'));
+</script>
+</body>
+</html>

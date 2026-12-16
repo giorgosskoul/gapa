@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA Calendar</title>
+<script src="/static/vendor/fullcalendar.min.js"></script>
+<script src="/static/shell.js"></script>
+<link rel="stylesheet" href="/static/gapa.css">
+<style>
+  #calendar { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); }
+  .fc { font-family: var(--sans); } .fc .fc-toolbar-title { font-weight: 700; letter-spacing: -.02em; }
+  .fc .fc-col-header-cell-cushion, .fc .fc-timegrid-slot-label-cushion, .fc .fc-daygrid-day-number { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .fc .fc-button { border-radius: 9px !important; font-weight: 500; text-transform: none; }
+  .fc .fc-timegrid-now-indicator-line { border-color: var(--accent-2); } .fc .fc-timegrid-now-indicator-arrow { border-color: var(--accent-2); }
+  .fc .fc-event { border-radius: 7px; border: 0; padding: 1px 3px; box-shadow: 0 0 14px color-mix(in srgb, var(--event) 45%, transparent); }
+  .fc .fc-highlight { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .toolbar-hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+
+  /* FullCalendar theming */
+  .fc { --fc-border-color: var(--border); --fc-page-bg-color: var(--surface);
+        --fc-neutral-bg-color: var(--bg); --fc-today-bg-color: var(--today);
+        --fc-event-bg-color: var(--event); --fc-event-border-color: var(--event);
+        --fc-button-bg-color: var(--surface); --fc-button-text-color: var(--text);
+        --fc-button-border-color: var(--border); --fc-button-hover-bg-color: var(--bg);
+        --fc-button-hover-border-color: var(--border); --fc-button-active-bg-color: var(--accent);
+        --fc-button-active-border-color: var(--accent); --fc-list-event-hover-bg-color: var(--bg); }
+  .fc .fc-button-primary:not(:disabled).fc-button-active { color: var(--accent-text); }
+  .fc .fc-toolbar-title { font-size: 20px; }
+  .fc a { color: inherit; }
+
+  /* Dialog */
+  dialog { border: 1px solid var(--border); border-radius: 12px; padding: 0; width: min(460px, 92vw);
+           background: var(--surface); color: var(--text); }
+  dialog::backdrop { background: rgb(0 0 0 / .35); }
+  form { padding: 20px; display: grid; gap: 12px; }
+  form h2 { margin: 0 0 4px; font-size: 17px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  fieldset { border: 1px solid var(--border); border-radius: 7px; padding: 8px 12px; margin: 0;
+             display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+  .actions { display: flex; gap: 8px; margin-top: 6px; }
+  button.danger { margin-right: auto; }
+  @media (max-width: 640px) { .fc .fc-toolbar { flex-direction: column; gap: 8px; } }
+</style>
+</head>
+<body data-page="calendar">
+<div class="app">
+  <aside id="nav"></aside>
+
+<main>
+  <div class="page-title"><h1>Calendar</h1></div>
+  <p class="toolbar-hint">Click or drag on the calendar to add an appointment · click one to edit · drag to move.</p>
+  <div id="calendar"></div>
+</main>
+</div>
+
+<dialog id="dlg">
+  <form id="form" method="dialog">
+    <h2 id="dlgTitle">New appointment</h2>
+    <label>Title <input name="title" required autocomplete="off"></label>
+    <label class="inline"><input type="checkbox" name="all_day" id="allDay"> All day</label>
+    <div class="row">
+      <label>Start <input name="start" id="start" type="datetime-local" required></label>
+      <label>End <input name="end" id="end" type="datetime-local"></label>
+    </div>
+    <label>Location <input name="location" autocomplete="off"></label>
+    <label>Notes <textarea name="notes"></textarea></label>
+    <fieldset>
+      <legend>Remind me</legend>
+      <label class="inline"><input type="checkbox" name="rem" value="0"> At start</label>
+      <label class="inline"><input type="checkbox" name="rem" value="10"> 10 min</label>
+      <label class="inline"><input type="checkbox" name="rem" value="30"> 30 min</label>
+      <label class="inline"><input type="checkbox" name="rem" value="60"> 1 hour</label>
+      <label class="inline"><input type="checkbox" name="rem" value="1440"> 1 day</label>
+    </fieldset>
+    <div class="actions">
+      <button type="button" class="danger hidden" id="delBtn">Delete</button>
+      <button type="button" id="cancelBtn" style="margin-left:auto">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const DEFAULT_REMINDERS = [1440, 60, 10];
+const dlg = document.getElementById('dlg');
+const form = document.getElementById('form');
+const allDayBox = document.getElementById('allDay');
+const startIn = document.getElementById('start');
+const endIn = document.getElementById('end');
+let editingId = null;
+
+// ---- date helpers (all local time, no timezone suffix) ----
+const pad = n => String(n).padStart(2, '0');
+const toLocalDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const toLocalDateTime = d => `${toLocalDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const addDays = (isoDate, n) => { const d = new Date(isoDate + 'T00:00'); d.setDate(d.getDate() + n); return toLocalDate(d); };
+
+function setAllDayMode(allDay) {
+  // Switch the start/end inputs between date and datetime, keeping their values sensible
+  for (const inp of [startIn, endIn]) {
+    const v = inp.value;
+    inp.type = allDay ? 'date' : 'datetime-local';
+    if (v) inp.value = allDay ? v.slice(0, 10) : (v.length === 10 ? v + 'T09:00' : v);
+  }
+}
+allDayBox.addEventListener('change', () => setAllDayMode(allDayBox.checked));
+
+function openDialog({ id = null, title = '', start, end, allDay = false, location = '', notes = '',
+                      reminders = DEFAULT_REMINDERS }) {
+  editingId = id;
+  document.getElementById('dlgTitle').textContent = id ? 'Edit appointment' : 'New appointment';
+  document.getElementById('delBtn').classList.toggle('hidden', !id);
+  form.title.value = title;
+  form.location.value = location || '';
+  form.notes.value = notes || '';
+  allDayBox.checked = allDay;
+  startIn.type = endIn.type = allDay ? 'date' : 'datetime-local';
+  startIn.value = start || '';
+  endIn.value = end || '';
+  for (const cb of form.querySelectorAll('input[name=rem]')) cb.checked = reminders.includes(+cb.value);
+  dlg.showModal();
+  form.title.focus();
+}
+
+// FullCalendar all-day end dates are exclusive; the dialog shows them inclusive.
+function eventToDialog(ev) {
+  const p = ev.extendedProps;
+  let start, end;
+  if (ev.allDay) {
+    start = ev.startStr.slice(0, 10);
+    end = ev.endStr ? addDays(ev.endStr.slice(0, 10), -1) : '';
+    if (end === start) end = '';
+  } else {
+    start = toLocalDateTime(ev.start);
+    end = ev.end ? toLocalDateTime(ev.end) : '';
+  }
+  openDialog({ id: ev.id, title: ev.title, start, end, allDay: ev.allDay,
+               location: p.location, notes: p.notes, reminders: p.remind_minutes });
+}
+
+function payloadFromForm() {
+  const allDay = allDayBox.checked;
+  let start = startIn.value, end = endIn.value || null;
+  if (allDay && end) end = addDays(end, 1);            // back to exclusive
+  if (!allDay && end && end <= start) end = null;       // ignore nonsensical ends
+  return {
+    title: form.title.value.trim(), start, end, all_day: allDay,
+    location: form.location.value.trim() || null, notes: form.notes.value.trim() || null,
+    remind_minutes: [...form.querySelectorAll('input[name=rem]:checked')].map(cb => +cb.value),
+  };
+}
+
+// Payload for drag/resize changes made directly on the calendar
+function payloadFromEvent(ev) {
+  const p = ev.extendedProps;
+  return {
+    title: ev.title, all_day: ev.allDay,
+    start: ev.allDay ? ev.startStr.slice(0, 10) : toLocalDateTime(ev.start),
+    end: ev.end ? (ev.allDay ? ev.endStr.slice(0, 10) : toLocalDateTime(ev.end)) : null,
+    location: p.location, notes: p.notes, remind_minutes: p.remind_minutes,
+  };
+}
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' },
+                                 body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+const calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+  initialView: 'timeGridWeek',
+  firstDay: 1,
+  nowIndicator: true,
+  height: 'auto',
+  slotMinTime: '07:00:00',
+  slotMaxTime: '24:00:00',
+  scrollTime: '08:00:00',
+  locale: 'en-GB',
+  eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+  slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+  headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay,listWeek' },
+  buttonText: { today: 'Today', month: 'Month', week: 'Week', day: 'Day', list: 'List' },
+  selectable: true,
+  editable: true,
+  events: (info, ok, fail) =>
+    api('GET', `/api/appointments?start=${encodeURIComponent(info.startStr)}&end=${encodeURIComponent(info.endStr)}`)
+      .then(ok).catch(fail),
+  select: info => {
+    calendar.unselect();
+    if (info.allDay) {
+      const end = addDays(info.endStr.slice(0, 10), -1);
+      openDialog({ start: info.startStr.slice(0, 10), end: end === info.startStr.slice(0, 10) ? '' : end, allDay: true });
+    } else {
+      openDialog({ start: toLocalDateTime(info.start), end: toLocalDateTime(info.end) });
+    }
+  },
+  eventClick: info => eventToDialog(info.event),
+  eventDrop: info => api('PUT', `/api/appointments/${info.event.id}`, payloadFromEvent(info.event)).catch(e => { alert(e); info.revert(); }),
+  eventResize: info => api('PUT', `/api/appointments/${info.event.id}`, payloadFromEvent(info.event)).catch(e => { alert(e); info.revert(); }),
+  eventDidMount: info => {
+    const p = info.event.extendedProps;
+    info.el.title = [info.event.title, p.location, p.notes].filter(Boolean).join('\n');
+  },
+});
+calendar.render();
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = payloadFromForm();
+  try {
+    if (editingId) await api('PUT', `/api/appointments/${editingId}`, body);
+    else await api('POST', '/api/appointments', body);
+    dlg.close();
+    calendar.refetchEvents();
+  } catch (err) { alert('Could not save: ' + err.message); }
+});
+document.getElementById('cancelBtn').onclick = () => dlg.close();
+document.getElementById('delBtn').onclick = async () => {
+  if (!editingId || !confirm('Delete this appointment?')) return;
+  await api('DELETE', `/api/appointments/${editingId}`);
+  dlg.close();
+  calendar.refetchEvents();
+};
+
+</script>
+</body>
+</html>

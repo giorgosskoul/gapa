@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA Design Options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
+<style>
+/* ================= Shared structure ================= */
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+.page { min-height: 100vh; }
+.app { display: grid; min-height: 100vh; }
+.nav { display: flex; align-items: center; gap: 6px; }
+.nav .brand { display: flex; align-items: center; gap: 10px; margin-right: 18px; }
+.nav .logo { width: 30px; height: 30px; display: grid; place-items: center; }
+.nav a { text-decoration: none; display: flex; align-items: center; gap: 8px; }
+.nav .grow { flex: 1; }
+main { padding: 28px clamp(16px, 4vw, 44px) 110px; max-width: 1240px; width: 100%; margin: 0 auto; }
+.hero { margin-bottom: 26px; }
+.hero h1 { margin: 0; }
+.hero .date { margin-top: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; padding: 6px 12px; }
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; }
+.card { padding: 20px 22px; position: relative; overflow: hidden; }
+.card h2 { margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card h2 small { font-weight: 500; }
+.span-5 { grid-column: span 5; } .span-7 { grid-column: span 7; } .span-4 { grid-column: span 4; }
+.span-8 { grid-column: span 8; } .span-6 { grid-column: span 6; } .span-12 { grid-column: span 12; }
+@media (max-width: 900px) { .grid > * { grid-column: span 12 !important; } }
+
+.agenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.agenda li { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 12px; padding: 10px 12px; }
+.agenda .t { font-variant-numeric: tabular-nums; }
+.agenda .what b { display: block; }
+.agenda .what span { font-size: 13px; }
+.bus-big { display: flex; align-items: center; gap: 14px; }
+.bus-icon { width: 52px; height: 52px; display: grid; place-items: center; font-size: 26px; flex-shrink: 0; }
+.bus-big b { display: block; font-size: 19px; }
+.usage-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.big { line-height: 1; }
+.bars { display: flex; align-items: flex-end; gap: 8px; height: 90px; margin-top: 18px; }
+.bars div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; justify-content: flex-end; }
+.bars i { display: block; width: 100%; max-width: 26px; }
+.bars span { font-size: 11px; }
+.minis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
+.mini { padding: 10px 12px; }
+.mini small { display: block; font-size: 12px; }
+.mini b { font-size: 17px; }
+.lead { margin: 0 0 14px; }
+.stories { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.stories li { display: flex; gap: 12px; align-items: baseline; }
+.stories .n { font-variant-numeric: tabular-nums; }
+.terms { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+.terms span { font-size: 12px; padding: 4px 10px; }
+.scores { display: grid; gap: 9px; }
+.score { display: grid; grid-template-columns: 92px 1fr 22px; align-items: center; gap: 10px; font-size: 13px; }
+.score .track { height: 8px; overflow: hidden; }
+.score .track i { display: block; height: 100%; }
+.score b { text-align: right; font-variant-numeric: tabular-nums; }
+.btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer; border: 0; }
+
+/* Switcher (not part of the design) */
+.switcher { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; display: flex; gap: 4px;
+  padding: 5px; border-radius: 14px; background: rgba(20,16,32,.92); box-shadow: 0 10px 30px rgba(0,0,0,.3);
+  font: 500 13px/1 system-ui, sans-serif; max-width: calc(100vw - 32px); overflow-x: auto; }
+.switcher button { all: unset; cursor: pointer; padding: 9px 14px; border-radius: 10px; color: #cfc8e6; white-space: nowrap; }
+.switcher button.on { background: #fff; color: #1a1430; font-weight: 700; }
+
+/* ================= A · Sunset Glass ================= */
+[data-v="a"] { --ink: #2a2140; --soft: #6e6585; --orange: #ff9d5c; --orange-2: #ffc59e; --purple: #8b5cf6; --purple-2: #c9b5ff;
+  font-family: "Manrope", system-ui, sans-serif; color: var(--ink); background: #fbf6f2; }
+[data-v="a"] body, [data-v="a"].page { background:
+  radial-gradient(900px 500px at 8% -10%, #ffd9bf 0%, transparent 60%),
+  radial-gradient(800px 600px at 100% 0%, #e3d6ff 0%, transparent 55%),
+  radial-gradient(700px 500px at 60% 110%, #ffe6d4 0%, transparent 60%), #fbf6f2; }
+[data-v="a"] .app { grid-template-rows: auto 1fr; }
+[data-v="a"] .nav { position: sticky; top: 0; z-index: 5; padding: 14px clamp(16px, 4vw, 44px);
+  background: rgba(255,255,255,.55); backdrop-filter: blur(18px); border-bottom: 1px solid rgba(139,92,246,.12); }
+[data-v="a"] .brand b { font-family: "Instrument Serif", serif; font-size: 26px; font-weight: 400; letter-spacing: .01em; }
+[data-v="a"] .logo { border-radius: 10px; background: linear-gradient(135deg, var(--orange), var(--purple)); color: #fff; font-family: "Instrument Serif"; font-size: 20px; }
+[data-v="a"] .nav a { color: var(--soft); padding: 8px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+[data-v="a"] .nav a.on { color: var(--ink); background: #fff; box-shadow: 0 2px 10px rgba(139,92,246,.12); }
+[data-v="a"] .hero h1 { font-family: "Instrument Serif", serif; font-weight: 400; font-size: clamp(40px, 5vw, 60px); letter-spacing: -.01em; line-height: 1.05; }
+[data-v="a"] .hero h1 em { background: linear-gradient(90deg, var(--orange), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-v="a"] .date { color: var(--soft); font-size: 15px; }
+[data-v="a"] .chip { background: rgba(255,255,255,.7); border: 1px solid rgba(255,255,255,.9); border-radius: 999px; color: var(--ink); backdrop-filter: blur(8px); }
+[data-v="a"] .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--orange); }
+[data-v="a"] .chip .dot.p { background: var(--purple); }
+[data-v="a"] .card { background: rgba(255,255,255,.62); border: 1px solid rgba(255,255,255,.95); border-radius: 22px;
+  backdrop-filter: blur(16px); box-shadow: 0 10px 40px -12px rgba(90,60,150,.18); }
+[data-v="a"] .card h2 { font-family: "Instrument Serif", serif; font-weight: 400; font-size: 26px; }
+[data-v="a"] .card h2 small { font-family: "Manrope"; font-size: 13px; color: var(--soft); }
+[data-v="a"] .agenda li { background: rgba(255,255,255,.75); border-radius: 14px; }
+[data-v="a"] .agenda .t { font-weight: 700; color: var(--purple); }
+[data-v="a"] .agenda .what span { color: var(--soft); }
+[data-v="a"] .agenda .tag { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: #fff1e6; color: #b4561c; font-weight: 600; }
+[data-v="a"] .bus-icon { border-radius: 16px; background: linear-gradient(135deg, #ffe2cc, #efe6ff); }
+[data-v="a"] .bus-big span, [data-v="a"] .muted { color: var(--soft); font-size: 13px; }
+[data-v="a"] .big { font-family: "Instrument Serif", serif; font-size: 56px; }
+[data-v="a"] .bars i { border-radius: 6px 6px 2px 2px; background: linear-gradient(180deg, var(--purple-2), var(--purple)); }
+[data-v="a"] .bars div:nth-child(3) i { background: linear-gradient(180deg, var(--orange-2), var(--orange)); }
+[data-v="a"] .bars span { color: var(--soft); }
+[data-v="a"] .mini { background: rgba(255,255,255,.7); border-radius: 14px; }
+[data-v="a"] .mini small { color: var(--soft); }
+[data-v="a"] .lead { font-family: "Instrument Serif", serif; font-style: italic; font-size: 22px; line-height: 1.35; }
+[data-v="a"] .stories .n { font-family: "Instrument Serif"; font-size: 22px; color: var(--orange); }
+[data-v="a"] .stories li { font-weight: 600; }
+[data-v="a"] .terms span { border-radius: 999px; background: #f1eaff; color: #5b3bc4; font-weight: 600; }
+[data-v="a"] .terms span:nth-child(2n) { background: #fff0e4; color: #b4561c; }
+[data-v="a"] .score .track { border-radius: 99px; background: rgba(139,92,246,.12); }
+[data-v="a"] .score .track i { border-radius: 99px; background: linear-gradient(90deg, var(--orange), var(--purple)); }
+[data-v="a"] .btn { border-radius: 999px; color: #fff; background: linear-gradient(90deg, var(--orange), var(--purple)); box-shadow: 0 8px 20px -6px rgba(139,92,246,.5); }
+
+/* ================= B · Midnight Neon ================= */
+[data-v="b"] { --ink: #f3eefe; --soft: #a59cc0; --line: rgba(255,255,255,.08); --orange: #ffaa70; --purple: #b18cff; --bg: #0f0b1a;
+  font-family: "Space Grotesk", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+[data-v="b"].page { background:
+  radial-gradient(700px 420px at 85% -5%, rgba(177,140,255,.22), transparent 60%),
+  radial-gradient(600px 400px at 0% 100%, rgba(255,170,112,.14), transparent 60%), var(--bg); }
+[data-v="b"] .app { grid-template-columns: 240px 1fr; }
+[data-v="b"] .nav { flex-direction: column; align-items: stretch; padding: 26px 16px; border-right: 1px solid var(--line);
+  background: rgba(255,255,255,.02); position: sticky; top: 0; height: 100vh; }
+[data-v="b"] .brand { margin: 0 0 26px 6px; }
+[data-v="b"] .brand b { font-size: 22px; letter-spacing: .14em; }
+[data-v="b"] .logo { border-radius: 9px; background: conic-gradient(from 200deg, var(--orange), var(--purple), var(--orange)); color: #0f0b1a; font-weight: 700; box-shadow: 0 0 22px rgba(177,140,255,.55); }
+[data-v="b"] .nav a { color: var(--soft); padding: 11px 12px; border-radius: 10px; font-size: 15px; }
+[data-v="b"] .nav a.on { color: var(--ink); background: linear-gradient(90deg, rgba(177,140,255,.18), rgba(177,140,255,0)); box-shadow: inset 2px 0 0 var(--purple); }
+[data-v="b"] .nav a .ic { width: 18px; text-align: center; opacity: .9; }
+[data-v="b"] .hero h1 { font-size: clamp(34px, 4.2vw, 50px); font-weight: 700; letter-spacing: -.03em; }
+[data-v="b"] .hero h1 em { font-style: normal; color: var(--orange); text-shadow: 0 0 28px rgba(255,170,112,.45); }
+[data-v="b"] .date { color: var(--soft); font-family: "JetBrains Mono", monospace; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+[data-v="b"] .chip { border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.03); font-family: "JetBrains Mono"; font-size: 12px; color: var(--soft); }
+[data-v="b"] .chip .dot { width: 7px; height: 7px; border-radius: 50%; background: #5ee6a0; box-shadow: 0 0 10px #5ee6a0; }
+[data-v="b"] .chip .dot.p { background: var(--purple); box-shadow: 0 0 10px var(--purple); }
+[data-v="b"] .chip .dot.o { background: var(--orange); box-shadow: 0 0 10px var(--orange); }
+[data-v="b"] .card { border-radius: 16px; background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.015));
+  border: 1px solid var(--line); }
+[data-v="b"] .card::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(177,140,255,.6), rgba(255,170,112,.6), transparent); }
+[data-v="b"] .card h2 { font-size: 13px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+[data-v="b"] .card h2 small { font-family: "JetBrains Mono"; letter-spacing: 0; text-transform: none; color: var(--purple); }
+[data-v="b"] .agenda li { border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.02); }
+[data-v="b"] .agenda .t { font-family: "JetBrains Mono"; color: var(--orange); font-size: 14px; }
+[data-v="b"] .agenda .what span, [data-v="b"] .muted, [data-v="b"] .bus-big span { color: var(--soft); font-size: 13px; }
+[data-v="b"] .agenda .tag { font-family: "JetBrains Mono"; font-size: 11px; color: var(--purple); border: 1px solid rgba(177,140,255,.35); border-radius: 6px; padding: 2px 7px; }
+[data-v="b"] .bus-icon { border-radius: 14px; background: rgba(94,230,160,.1); border: 1px solid rgba(94,230,160,.3); }
+[data-v="b"] .big { font-family: "JetBrains Mono"; font-size: 46px; font-weight: 600; letter-spacing: -.04em;
+  background: linear-gradient(90deg, var(--orange), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+[data-v="b"] .bars i { border-radius: 4px 4px 0 0; background: linear-gradient(180deg, var(--purple), rgba(177,140,255,.25)); box-shadow: 0 0 16px rgba(177,140,255,.3); }
+[data-v="b"] .bars div:nth-child(3) i { background: linear-gradient(180deg, var(--orange), rgba(255,170,112,.25)); box-shadow: 0 0 16px rgba(255,170,112,.35); }
+[data-v="b"] .bars span { color: var(--soft); font-family: "JetBrains Mono"; }
+[data-v="b"] .mini { border: 1px solid var(--line); border-radius: 10px; }
+[data-v="b"] .mini small { color: var(--soft); }
+[data-v="b"] .mini b { font-family: "JetBrains Mono"; font-weight: 600; }
+[data-v="b"] .lead { font-size: 17px; line-height: 1.5; color: var(--ink); }
+[data-v="b"] .stories .n { font-family: "JetBrains Mono"; color: var(--purple); font-size: 13px; }
+[data-v="b"] .stories li { color: #ddd5f5; }
+[data-v="b"] .terms span { border-radius: 6px; font-family: "JetBrains Mono"; border: 1px solid rgba(255,170,112,.35); color: var(--orange); }
+[data-v="b"] .terms span:nth-child(2n) { border-color: rgba(177,140,255,.35); color: var(--purple); }
+[data-v="b"] .score { color: var(--soft); }
+[data-v="b"] .score b { color: var(--ink); font-family: "JetBrains Mono"; }
+[data-v="b"] .score .track { border-radius: 99px; background: rgba(255,255,255,.06); }
+[data-v="b"] .score .track i { border-radius: 99px; background: linear-gradient(90deg, var(--purple), var(--orange)); box-shadow: 0 0 12px rgba(177,140,255,.5); }
+[data-v="b"] .btn { border-radius: 10px; color: #160f26; background: linear-gradient(90deg, var(--orange), var(--purple)); box-shadow: 0 0 24px rgba(177,140,255,.4); }
+@media (max-width: 900px) { [data-v="b"] .app { grid-template-columns: 1fr; }
+  [data-v="b"] .nav { flex-direction: row; height: auto; position: static; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 16px; }
+  [data-v="b"] .brand { margin: 0 12px 0 0; } }
+
+/* ================= C · Playful Bento ================= */
+[data-v="c"] { --ink: #1f1633; --soft: #6b6280; --cream: #fff8f0; --orange: #ff8a3d; --peach: #ffe1c7; --lilac: #e7dcff; --purple: #7c4dff;
+  font-family: "DM Sans", system-ui, sans-serif; color: var(--ink); background: var(--cream); }
+[data-v="c"].page { background: var(--cream); }
+[data-v="c"] .app { grid-template-rows: auto 1fr; }
+[data-v="c"] .nav { padding: 16px clamp(16px, 4vw, 44px); }
+[data-v="c"] .nav-inner { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 1240px; margin: 0 auto; padding: 8px 10px;
+  background: #fff; border: 2px solid var(--ink); border-radius: 18px; box-shadow: 4px 4px 0 var(--ink); flex-wrap: wrap; }
+[data-v="c"] .brand b { font-family: "Bricolage Grotesque"; font-weight: 800; font-size: 24px; letter-spacing: -.02em; }
+[data-v="c"] .logo { border-radius: 10px; background: var(--orange); border: 2px solid var(--ink); font-family: "Bricolage Grotesque"; font-weight: 800; color: var(--ink); }
+[data-v="c"] .nav a { color: var(--ink); padding: 8px 14px; border-radius: 12px; font-weight: 700; font-size: 14px; border: 2px solid transparent; }
+[data-v="c"] .nav a.on { background: var(--lilac); border-color: var(--ink); }
+[data-v="c"] .hero h1 { font-family: "Bricolage Grotesque"; font-weight: 800; font-size: clamp(38px, 5vw, 62px); letter-spacing: -.035em; line-height: 1; }
+[data-v="c"] .hero h1 em { font-style: normal; background: var(--peach); padding: 0 .15em; border-radius: 12px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+[data-v="c"] .date { color: var(--soft); font-weight: 500; font-size: 16px; }
+[data-v="c"] .chip { background: #fff; border: 2px solid var(--ink); border-radius: 999px; font-weight: 700; }
+[data-v="c"] .chip:nth-child(1) { background: #d8f6e3; } [data-v="c"] .chip:nth-child(2) { background: var(--lilac); } [data-v="c"] .chip:nth-child(3) { background: var(--peach); }
+[data-v="c"] .chip .dot { display: none; }
+[data-v="c"] .card { border: 2px solid var(--ink); border-radius: 24px; background: #fff; box-shadow: 5px 5px 0 var(--ink); }
+[data-v="c"] .card.peach { background: var(--peach); } [data-v="c"] .card.lilac { background: var(--lilac); }
+[data-v="c"] .card h2 { font-family: "Bricolage Grotesque"; font-weight: 800; font-size: 24px; letter-spacing: -.02em; }
+[data-v="c"] .card h2 small { font-family: "DM Sans"; font-size: 13px; font-weight: 700; padding: 3px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; }
+[data-v="c"] .agenda li { border: 2px solid var(--ink); border-radius: 16px; background: #fff; }
+[data-v="c"] .agenda .t { font-family: "Bricolage Grotesque"; font-weight: 800; font-size: 18px; }
+[data-v="c"] .agenda .what span, [data-v="c"] .muted, [data-v="c"] .bus-big span { color: var(--soft); font-size: 13px; }
+[data-v="c"] .agenda .tag { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--peach); border: 2px solid var(--ink); }
+[data-v="c"] .bus-icon { border-radius: 18px; background: #fff; border: 2px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); }
+[data-v="c"] .big { font-family: "Bricolage Grotesque"; font-weight: 800; font-size: 60px; letter-spacing: -.04em; }
+[data-v="c"] .bars i { border-radius: 8px 8px 4px 4px; background: var(--purple); border: 2px solid var(--ink); }
+[data-v="c"] .bars div:nth-child(3) i { background: var(--orange); }
+[data-v="c"] .bars span { font-weight: 700; }
+[data-v="c"] .mini { border: 2px solid var(--ink); border-radius: 14px; background: #fff; }
+[data-v="c"] .mini small { color: var(--soft); font-weight: 500; }
+[data-v="c"] .mini b { font-family: "Bricolage Grotesque"; font-weight: 800; }
+[data-v="c"] .lead { font-size: 18px; font-weight: 500; line-height: 1.45; }
+[data-v="c"] .stories li { background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: 10px 12px; font-weight: 600; }
+[data-v="c"] .stories .n { font-family: "Bricolage Grotesque"; font-weight: 800; color: var(--purple); }
+[data-v="c"] .terms span { border-radius: 999px; border: 2px solid var(--ink); background: #fff; font-weight: 700; }
+[data-v="c"] .score b { font-family: "Bricolage Grotesque"; font-weight: 800; }
+[data-v="c"] .score .track { height: 12px; border-radius: 99px; border: 2px solid var(--ink); background: #fff; }
+[data-v="c"] .score .track i { background: var(--orange); }
+[data-v="c"] .score:nth-child(even) .track i { background: var(--purple); }
+[data-v="c"] .btn { border-radius: 14px; background: var(--ink); color: #fff; box-shadow: 4px 4px 0 var(--orange); }
+</style>
+</head>
+<body>
+<div class="page" id="page" data-v="a">
+  <div class="app">
+    <nav class="nav"><div class="nav-inner" style="display:contents" id="navInner">
+      <div class="brand"><div class="logo">G</div><b>GAPA</b></div>
+      <a href="#" class="on"><span class="ic">◐</span>Today</a>
+      <a href="#"><span class="ic">▦</span>Calendar</a>
+      <a href="#"><span class="ic">✎</span>Check-in</a>
+      <a href="#"><span class="ic">◔</span>Usage</a>
+      <a href="#"><span class="ic">✦</span>AI digest</a>
+    </div></nav>
+
+    <main>
+      <section class="hero">
+        <h1>Good evening, <em>welcome back</em>.</h1>
+        <div class="date">Wednesday 16 December · Athens 21:04</div>
+        <div class="chips">
+          <span class="chip"><span class="dot"></span>Buses run normally tomorrow</span>
+          <span class="chip"><span class="dot p"></span>Check-in opens Saturday</span>
+          <span class="chip"><span class="dot o"></span>API key · 74 days left</span>
+        </div>
+      </section>
+
+      <div class="grid">
+        <section class="card span-7">
+          <h2>Today &amp; tomorrow <small>4 events</small></h2>
+          <ul class="agenda">
+            <li><span class="t">09:30</span><span class="what"><b>Team stand-up</b><span>Online · reminder 10 min before</span></span><span class="tag">Work</span></li>
+            <li><span class="t">13:00</span><span class="what"><b>Lunch with a friend</b><span>Koukaki</span></span><span class="tag">Social</span></li>
+            <li><span class="t">18:30</span><span class="what"><b>Gym</b><span>Reminder 1 hour before</span></span><span class="tag">Health</span></li>
+            <li><span class="t">Thu</span><span class="what"><b>Dentist, 14:00</b><span>Tomorrow · Kifisias</span></span><span class="tag">Errand</span></li>
+          </ul>
+        </section>
+
+        <section class="card span-5 lilac">
+          <h2>Bus watch <small>checked 21:00</small></h2>
+          <div class="bus-big">
+            <div class="bus-icon">🚌</div>
+            <div><b>No strike tomorrow</b><span>Thu 17 Dec · OASA buses run normally</span></div>
+          </div>
+          <p class="muted" style="margin:16px 0 0">Read 38 headlines · 5.0k tokens · €0.0005</p>
+          <div class="minis">
+            <div class="mini"><small>Next check</small><b>Thu 21:00</b></div>
+            <div class="mini"><small>This month</small><b>11 checks</b></div>
+            <div class="mini"><small>Strikes found</small><b>2</b></div>
+          </div>
+        </section>
+
+        <section class="card span-5 peach">
+          <h2>AI usage <small>this week</small></h2>
+          <div class="usage-row">
+            <div><div class="big">€3.96</div><div class="muted" style="margin-top:6px">6.2M tokens · 47 calls</div></div>
+            <div class="muted" style="text-align:right">GAPA jobs <b>€0.003</b><br>Claude Code <b>€3.96</b></div>
+          </div>
+          <div class="bars">
+            <div><i style="height:6%"></i><span>Mon</span></div>
+            <div><i style="height:24%"></i><span>Tue</span></div>
+            <div><i style="height:92%"></i><span>Wed</span></div>
+            <div><i style="height:3%"></i><span>Thu</span></div>
+            <div><i style="height:3%"></i><span>Fri</span></div>
+            <div><i style="height:3%"></i><span>Sat</span></div>
+            <div><i style="height:3%"></i><span>Sun</span></div>
+          </div>
+        </section>
+
+        <section class="card span-7">
+          <h2>AI digest <small>week 51</small></h2>
+          <p class="lead">Big AI companies raced to launch helpers that can use your computer for you, while governments argued about who should set the rules.</p>
+          <ol class="stories">
+            <li><span class="n">01</span>Google launches a free Gemini agent that can do tasks for you</li>
+            <li><span class="n">02</span>ChatGPT can now control your Mac by voice</li>
+            <li><span class="n">03</span>Anthropic expands Claude with a reseller program</li>
+          </ol>
+          <div class="terms"><span>AI agent</span><span>IPO</span><span>Licensing deal</span><span>METR</span><span>+10 terms</span></div>
+        </section>
+
+        <section class="card span-12">
+          <h2>Last week, in numbers <small>week 50</small></h2>
+          <div class="grid" style="gap:28px">
+            <div class="scores span-6">
+              <div class="score"><span>Calm</span><span class="track"><i style="width:60%"></i></span><b>6</b></div>
+              <div class="score"><span>Happy</span><span class="track"><i style="width:70%"></i></span><b>7</b></div>
+              <div class="score"><span>Energy</span><span class="track"><i style="width:50%"></i></span><b>5</b></div>
+            </div>
+            <div class="scores span-6">
+              <div class="score"><span>Social</span><span class="track"><i style="width:80%"></i></span><b>8</b></div>
+              <div class="score"><span>Unusual</span><span class="track"><i style="width:30%"></i></span><b>3</b></div>
+              <div class="score"><span>Went out</span><span class="track"><i style="width:40%"></i></span><b>4</b></div>
+            </div>
+          </div>
+          <button class="btn">Start this week's check-in →</button>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div class="switcher" id="switcher">
+  <button data-v="a" class="on">A · Sunset Glass</button>
+  <button data-v="b">B · Midnight Neon</button>
+  <button data-v="c">C · Playful Bento</button>
+</div>
+
+<script>
+const page = document.getElementById('page');
+const navInner = document.getElementById('navInner');
+function show(v) {
+  page.dataset.v = v;
+  // C wraps the nav in a floating pill; A and B lay the items out directly
+  navInner.style.display = v === 'c' ? 'flex' : 'contents';
+  document.querySelectorAll('#switcher button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  history.replaceState(null, '', '#' + v);
+}
+document.querySelectorAll('#switcher button').forEach(b => b.onclick = () => show(b.dataset.v));
+show((location.hash || '#a').slice(1));
+</script>
+</body>
+</html>

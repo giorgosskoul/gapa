@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GAPA AI Digest</title>
+<script src="/static/shell.js"></script>
+<link rel="stylesheet" href="/static/gapa.css">
+<style>
+  main { max-width: 760px; }
+  .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .top h2 { margin: 0; font-size: clamp(26px, 3vw, 34px); font-weight: 700; letter-spacing: -.03em; flex: 1; }
+  .top select { width: auto; background: var(--surface); }
+  .tabs { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .tabs button { border: 0; border-radius: 0; padding: 6px 14px; background: none; }
+  .tabs button.on { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .meta { font-size: 13px; color: var(--muted); margin: 0 0 18px; }
+  .lead { font-size: 18px; line-height: 1.55; margin: 0 0 22px; padding: 16px 20px; border-left: 3px solid var(--accent-2);
+          background: var(--card); border-radius: 0 14px 14px 0; box-shadow: var(--shadow); }
+  .story { background: var(--card); box-shadow: var(--shadow); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+  .story h3 { margin: 0 0 8px; font-size: 18px; line-height: 1.35; }
+  .story .n { color: var(--accent); font: 500 15px var(--mono); margin-right: 8px; }
+  .story p { margin: 0 0 10px; line-height: 1.6; }
+  .story .why { color: var(--text); }
+  .story .why b { color: var(--accent-2); font-weight: 600; }
+  .links { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+  .links a { color: var(--muted); text-decoration: none; border: 1px solid var(--border); border-radius: 99px; padding: 2px 10px; }
+  .links a:hover { color: var(--accent); border-color: var(--accent); }
+  .term { color: inherit; text-decoration: underline dotted var(--accent); text-underline-offset: 3px; cursor: help; }
+  h4 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 28px 0 10px; }
+  dl { margin: 0; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 6px 20px; }
+  dl > div { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  dl > div:last-child { border-bottom: 0; }
+  dt { font-weight: 650; }
+  dt .kind { font-weight: 400; font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 99px;
+             padding: 0 7px; margin-left: 6px; vertical-align: 2px; }
+  dd { margin: 3px 0 0; line-height: 1.55; color: var(--text); }
+  dd small { color: var(--muted); }
+  #search { margin-bottom: 12px; background: var(--surface); }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  .empty code { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; }
+</style>
+</head>
+<body data-page="digest">
+<div class="app">
+  <aside id="nav"></aside>
+
+<main>
+  <div class="top">
+    <h2 id="title">AI digest</h2>
+    <select id="week" aria-label="Week"></select>
+    <div class="tabs" id="tabs"><button data-v="digest" class="on">This week</button><button data-v="glossary">All terms</button></div>
+  </div>
+  <div id="content"></div>
+</main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let state = { data: null, tab: 'digest' };
+
+function weekLabel(w) {
+  const [y, n] = w.split('-W').map(Number);
+  const jan4 = new Date(Date.UTC(y, 0, 4));
+  const mon = new Date(jan4); mon.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + (n - 1) * 7);
+  const sun = new Date(mon); sun.setUTCDate(mon.getUTCDate() + 6);
+  const f = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return `Week ${n} · ${f(mon)} – ${f(sun)}`;
+}
+
+// Underline glossary terms inside story text; hovering shows the explanation
+// Single pass over the plain text, so inserted tooltips are never re-scanned; first mention of each term only.
+function withTerms(text, glossary) {
+  if (!glossary.length) return esc(text);
+  const byTerm = new Map(glossary.map(g => [g.term.toLowerCase(), g]));
+  const alts = [...byTerm.keys()].sort((a, b) => b.length - a.length).map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp(`(?<![\\w-])(${alts.join('|')})(?![\\w-])`, 'gi');
+  const used = new Set();
+  let out = '', last = 0;
+  for (const m of text.matchAll(re)) {
+    const key = m[0].toLowerCase();
+    if (used.has(key)) continue;
+    used.add(key);
+    out += esc(text.slice(last, m.index)) + `<span class="term" title="${esc(byTerm.get(key).explanation)}">${esc(m[0])}</span>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
+}
+
+function renderDigest() {
+  const { digest: d, glossary } = state.data;
+  if (!d) {
+    $('content').innerHTML = `<div class="empty">No digest yet. It is created automatically on Fri–Sun when you open the laptop,
+      or run <code>uv run gapa digest</code>.</div>`;
+    return;
+  }
+  const all = [...d.glossary, ...glossary.filter(g => !d.glossary.some(x => x.term.toLowerCase() === g.term.toLowerCase()))];
+  $('title').textContent = 'AI digest';
+  const made = new Date(d.created_at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  $('content').innerHTML = `
+    <p class="meta">${weekLabel(d.week_id)} · made ${made} from ${d.headlines_read} headlines · ${esc(d.usage)}</p>
+    <p class="lead">${withTerms(d.week_in_one_sentence, all)}</p>
+    ${d.stories.map((s, i) => `
+      <article class="story">
+        <h3><span class="n">${i + 1}.</span>${esc(s.title)}</h3>
+        <p>${withTerms(s.what_happened, all)}</p>
+        <p class="why"><b>Why it matters:</b> ${withTerms(s.why_it_matters, all)}</p>
+        <div class="links">${s.links.slice(0, 4).map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.source)} ↗</a>`).join('')}</div>
+      </article>`).join('')}
+    ${d.glossary.length ? `<h4>New words this week</h4><dl>${d.glossary.map(termHTML).join('')}</dl>` : ''}`;
+}
+
+const termHTML = g => `<div><dt>${esc(g.term)}<span class="kind">${esc(g.kind)}</span></dt><dd>${esc(g.explanation)}${g.week_id ? ` <small>· ${esc(g.week_id)}</small>` : ''}</dd></div>`;
+
+function renderGlossary() {
+  const g = state.data.glossary;
+  $('content').innerHTML = g.length ? `
+    <p class="meta">${g.length} terms explained so far, A–Z.</p>
+    <input id="search" placeholder="Search terms…" autocomplete="off">
+    <dl id="terms">${g.map(termHTML).join('')}</dl>` : '<div class="empty">No terms yet.</div>';
+  const s = $('search');
+  if (s) s.oninput = () => {
+    const q = s.value.toLowerCase();
+    $('terms').innerHTML = g.filter(t => (t.term + ' ' + t.explanation).toLowerCase().includes(q)).map(termHTML).join('');
+  };
+}
+
+function render() {
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.v === state.tab);
+  $('week').classList.toggle('hidden', state.tab !== 'digest' || !state.data.weeks.length);
+  state.tab === 'digest' ? renderDigest() : renderGlossary();
+}
+
+async function load(week) {
+  state.data = await (await fetch('/api/digest' + (week ? `?week_id=${week}` : ''))).json();
+  const sel = $('week');
+  sel.innerHTML = state.data.weeks.map(w => `<option value="${w}">${weekLabel(w)}</option>`).join('');
+  if (state.data.digest) sel.value = state.data.digest.week_id;
+  render();
+}
+$('week').onchange = e => load(e.target.value);
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { state.tab = b.dataset.v; render(); });
+load();
+</script>
+</body>
+</html>
