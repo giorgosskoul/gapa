@@ -1,5 +1,6 @@
 """The single entry point for GAPA's own Claude API calls: call, log usage, watch credit."""
 
+import os
 from dataclasses import dataclass
 
 import anthropic
@@ -58,6 +59,8 @@ def client() -> anthropic.Anthropic:
 
     :return: Configured client
     """
+    if os.environ.get("GAPA_OFFLINE"):
+        raise RuntimeError("GAPA_OFFLINE is set: Claude API calls are disabled (tests / demo)")
     key = keystore.get_api_key()
     if not key:
         raise RuntimeError("No API key stored. Run: uv run gapa set-key")

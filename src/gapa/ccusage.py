@@ -1,6 +1,7 @@
 """Import token usage from Claude Code session logs (~/.claude/projects/**/*.jsonl)."""
 
 import json
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -59,7 +60,7 @@ def import_logs(force: bool = False) -> int:
     :param force: Re-read every file even if unchanged
     :return: Number of messages upserted
     """
-    if not PROJECTS_DIR.exists():
+    if os.environ.get("GAPA_OFFLINE") or not PROJECTS_DIR.exists():  # tests / demo: don't read real logs
         return 0
     count = 0
     for path in PROJECTS_DIR.rglob("*.jsonl"):

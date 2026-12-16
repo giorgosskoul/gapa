@@ -1,6 +1,7 @@
 """USD -> EUR exchange rates (European Central Bank data via frankfurter), cached per day."""
 
 import json
+import os
 import urllib.request
 from bisect import bisect_right
 
@@ -17,6 +18,8 @@ def refresh() -> float | None:
 
     :return: The fetched rate, or None if already fetched today / offline
     """
+    if os.environ.get("GAPA_OFFLINE"):  # tests / demo: no network
+        return None
     today = clock.today().isoformat()
     with db.connect() as conn:
         if conn.execute("SELECT 1 FROM fx_rates WHERE date = ?", (today,)).fetchone():
