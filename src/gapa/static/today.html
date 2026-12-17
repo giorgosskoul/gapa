@@ -11,6 +11,10 @@
   .hero h1 em { font-style: normal; color: var(--accent-2); text-shadow: var(--glow-o); }
   :root[data-theme="light"] .hero h1 em { text-shadow: none; }
   .hero .date { margin-top: 8px; }
+  .hero { display: flex; align-items: center; gap: 22px; }
+  .hero .robot { height: 150px; width: auto; flex-shrink: 0; filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--accent) 35%, transparent)); }
+  .hero .words { min-width: 0; }
+  @media (max-width: 560px) { .hero { gap: 14px; } .hero .robot { height: 96px; } }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 26px; }
   .chips a { text-decoration: none; }
   .grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
@@ -98,9 +102,12 @@
   <aside id="nav"></aside>
   <main>
     <section class="hero">
-      <h1 id="greet">…</h1>
-      <div class="date eyebrow" id="date"></div>
-      <div class="chips" id="chips"></div>
+      <img class="robot" src="/static/img/gapa-robot.webp" alt="GAPA, a small purple and orange robot" width="288" height="440">
+      <div class="words">
+        <h1 id="greet">…</h1>
+        <div class="date eyebrow" id="date"></div>
+        <div class="chips" id="chips"></div>
+      </div>
     </section>
 
     <div class="grid">
@@ -125,7 +132,7 @@ const fmtDay = iso => new Date(iso).toLocaleDateString('en-GB', { weekday: 'shor
 async function load() {
   const d = await (await fetch('/api/today')).json();
   const now = new Date(d.now);
-  $('greet').innerHTML = 'Welcome, I am GAPA, your personal <em>assistant</em>';
+  $('greet').innerHTML = 'Welcome, I am <em>GAPA</em>, your personal assistant';
   $('date').textContent = d.greeting + ' · ' + now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) + ' · Athens ' +
     now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Athens' });
 
@@ -211,15 +218,15 @@ function renderGym(g) {
   const span = Math.max(5, ...rows.map(m => Math.abs(m.change[n - 1])));
   const ago = g.days_since == null ? '–' : g.days_since === 0 ? 'today' : g.days_since === 1 ? 'yesterday' : g.days_since + ' days ago';
   $('gym').innerHTML = `<div class="kpis">
-      <div class="kpi"><small>This week</small><b>${g.week_sets} sets</b><small>${g.week_days} workout day${g.week_days === 1 ? '' : 's'}</small></div>
+      <div class="kpi"><small>This week</small><b>${g.week_sets} sets</b><small>${g.week_days} visit${g.week_days === 1 ? '' : 's'}${g.visits.avg_per_week != null ? ` · avg ${g.visits.avg_per_week}/wk` : ''}</small></div>
       <div class="kpi"><small>Last workout</small><b>${ago}</b></div>
-      <div class="kpi"><small>Strength, ${n} weeks</small><b class="${over > 0 ? 'up' : over < 0 ? 'down' : ''}">${over == null ? '–' : (over > 0 ? '+' : '') + over.toFixed(1) + '%'}</b><small>avg top weight</small></div></div>
+      <div class="kpi"><small>Strength, ${n} weeks</small><b class="${over > 0 ? 'up' : over < 0 ? 'down' : ''}">${over == null ? '–' : (over > 0 ? '+' : '') + over.toFixed(1) + '%'}</b><small>avg est. 1-rep max</small></div></div>
     ${rows.length ? `<div class="gprog">${rows.map(m => {
       const c = m.change[n - 1], w = Math.abs(c) / span * 50;
       return `<div class="r"><span>${m.emoji} ${m.label}</span><span class="bar"><i style="left:${c >= 0 ? 50 : 50 - w}%;width:${w}%;background:${c >= 0 ? 'var(--ok)' : 'var(--danger)'}"></i>
         <i style="left:calc(50% - 1px);width:2px;background:var(--border)"></i></span>
         <span class="v" style="color:${c > 0 ? 'var(--ok)' : c < 0 ? 'var(--danger)' : 'var(--muted)'}">${c > 0 ? '+' : ''}${c.toFixed(1)}%</span></div>`; }).join('')}</div>
-      <div class="muted" style="font-size:12px;margin-top:8px">Change in top weight vs ${n} weeks ago, all gyms.</div>` : ''}
+      <div class="muted" style="font-size:12px;margin-top:8px">Change in estimated 1-rep max (best set, weight and reps) vs ${n} weeks ago, all gyms.</div>` : ''}
     ${g.stale.length ? `<div class="warnline">Not trained in 2 weeks: ${g.stale.map(esc).join(', ')}</div>` : ''}`;
 }
 
