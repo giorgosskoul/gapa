@@ -440,6 +440,26 @@ def gym_progress(gym_id: int | None = None) -> dict:
     return gym.progress(gym_id)
 
 
+@app.get("/api/gym/visits")
+def gym_visits() -> dict:
+    """
+    Gym visits across all gyms: this week, average per week, and by part of the day.
+
+    :return: See gym.visits()
+    """
+    return gym.visits()
+
+
+@app.get("/api/gym/phases")
+def gym_phases() -> list[dict]:
+    """
+    How each training phase (cut, bulk, maintain) went: strength and body weight change.
+
+    :return: See gym.phase_summary()
+    """
+    return gym.phase_summary()
+
+
 @app.post("/api/gym/exercises")
 def gym_exercise_add(e: gym.ExerciseIn) -> dict:
     """

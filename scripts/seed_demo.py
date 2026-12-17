@@ -68,11 +68,11 @@ def main() -> None:
     shutil.rmtree(target, ignore_errors=True)
     os.environ["GAPA_DATA_DIR"] = str(target)  # must be set before gapa is imported
 
-    from gapa import clock, db, expenses, gym
+    from gapa import checkin, clock, db, expenses, gym
 
     rnd = random.Random(args.seed)
     today = clock.today()
-    now = clock.now().isoformat(timespec="seconds")
+    offset = clock.now().isoformat(timespec="seconds")[-6:]  # +02:00 / +03:00
 
     # ---- gym: two gyms, 8 weeks of a push / pull / legs split with gradual progress ----
     gym.ensure_default_gym()
@@ -89,15 +89,20 @@ def main() -> None:
                 day = monday + timedelta(weeks=w, days=dow + rnd.choice([0, 0, 0, 1]))
                 if day > today or rnd.random() < 0.08:  # the future, or a missed workout
                     continue
+                # when the workout happened: mostly evenings, sometimes mornings; one in ten entered the next day
+                start_min = rnd.choice([8 * 60, 9 * 60 + 30, 13 * 60, 18 * 60, 19 * 60, 20 * 60 + 15, 21 * 60, 21 * 60 + 30])
+                saved_day = day + timedelta(days=1) if rnd.random() < 0.1 else day
                 for muscle, name, start, step, reps in EXERCISES:
                     if muscle not in muscles or (muscle == "legs" and (today - day).days < SKIP_LEGS_DAYS):
                         continue
                     level = max(0.0, (3 if TREND[muscle] < 0 else 0) + w * TREND[muscle] / 2 + rnd.uniform(-0.6, 0.6))
                     kg = round((start + step * round(level)) / (step or 1)) * (step or 1) if step else 0
                     n_reps = reps + (round(level * 2) if not step else rnd.choice([-1, 0, 0, 1]))
+                    start_min += rnd.randint(6, 12)
+                    saved_at = f"{saved_day.isoformat()}T{start_min // 60:02d}:{start_min % 60:02d}:00{offset}"
                     cur = conn.execute(
                         "INSERT INTO gym_sessions (exercise_id, date, created_at) VALUES (?, ?, ?)",
-                        (ids[name], day.isoformat(), now),
+                        (ids[name], day.isoformat(), saved_at),
                     )
                     n_sets = rnd.choice([3, 3, 3, 4])
                     for i in range(1, n_sets + 1):
@@ -108,6 +113,32 @@ def main() -> None:
                         )
                     sessions += 1
                     sets += n_sets
+
+        # ---- phases: a cut for the first half, then a bulk ----
+        for d, phase in ((monday, "cut"), (monday + timedelta(weeks=WEEKS // 2), "bulk")):
+            conn.execute(
+                "INSERT INTO gym_phases (date, phase, created_at) VALUES (?, ?, ?)",
+                (d.isoformat(), phase, f"{d}T09:00:00{offset}"),
+            )
+
+    # ---- weekly check-ins with body weight: down during the cut, up during the bulk ----
+    weight = 80.0
+    for w in range(WEEKS):
+        week_monday = monday + timedelta(weeks=w)
+        if week_monday + timedelta(days=4) > today:  # this week's check-in isn't due yet
+            break
+        weight += rnd.uniform(-0.7, -0.2) if w < WEEKS // 2 else rnd.uniform(0.1, 0.5)
+        checkin.save_checkin(
+            checkin.CheckinIn(
+                week_id=clock.week_id(week_monday),
+                **{k: rnd.randint(5, 9) for k in ("stress_free", "happy", "physical", "social", "unexpected")},
+                weight_kg=round(weight, 1),
+                times_out=rnd.randint(0, 4),
+                psychologist=rnd.random() < 0.5,
+                dnd=rnd.random() < 0.3,
+                toastmasters=rnd.random() < 0.5,
+            )
+        )
 
     # ---- expenses: about 10 weeks of everyday spending, plus two monthly budgets ----
     cats = {c["name"]: c for c in expenses.categories()}

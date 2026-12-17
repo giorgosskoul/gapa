@@ -23,6 +23,10 @@ Muscle = Literal["chest", "shoulders", "triceps", "back", "biceps", "legs", "abs
 DEFAULT_GYM = "Alter-Life-Ampelokipi-Athens"
 STALE_DAYS = 14  # "not trained in 2 weeks" hint
 TREND_POINTS = 12  # sessions shown in the per-exercise progress chart
+EWMA_ALPHA = 0.3  # smoothing of the per-exercise trend line (weight of the newest session)
+NOISE_PCT = 5.0  # strength varies ~4-5% day to day (1RM test-retest CV), so smaller changes count as "steady"
+PHASE_EDGE = 3  # a phase's start and end level: median score of its first and last 3 sessions
+PERIODS = [("morning", "Morning", "07–12"), ("midday", "Midday", "12–20"), ("night", "Night", "20–24")]
 
 
 PHASES = [("cut", "Cut"), ("bulk", "Bulk"), ("maintain", "Maintain")]
@@ -75,6 +79,101 @@ def phase_view() -> dict:
             for r in conn.execute("SELECT date, phase FROM gym_phases ORDER BY date DESC")
         ]
     return {"phases": [{"key": k, "label": v} for k, v in PHASES], "current": rows[0] if rows else None, "history": rows}
+
+
+def _weights(start: date, end: date) -> list[tuple[str, float]]:
+    """
+    Body weights from the weekly check-ins of the weeks that overlap a period.
+
+    :param start: First day
+    :param end: Last day
+    :return: [(week_id, kg)] oldest first
+    """
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT week_id, weight_kg FROM weekly_checkin WHERE weight_kg IS NOT NULL ORDER BY week_id"
+        ).fetchall()
+    out = []
+    for r in rows:
+        y, w = r["week_id"].split("-W")
+        monday = date.fromisocalendar(int(y), int(w), 1)
+        if monday <= end and monday + timedelta(days=6) >= start:
+            out.append((r["week_id"], r["weight_kg"]))
+    return out
+
+
+def _pct(a: float, b: float) -> float:
+    """
+    Percent change from a to b.
+
+    :param a: Before (non-zero)
+    :param b: After
+    :return: Change in %, rounded to 0.1
+    """
+    return round((b - a) / a * 100, 1)
+
+
+def phase_summary() -> list[dict]:
+    """
+    How each training phase went: strength change per exercise and overall, next to the body weight change.
+
+    An exercise's start and end level are the median scores (see score()) of its first and last few sessions in
+    the phase, so one good or bad day doesn't decide the result; it needs at least two sessions in the phase.
+    All gyms and removed exercises count, since this is about the person. Strength relative to body weight is
+    the fair measure for a cut, where losing weight makes the same lifts harder.
+
+    :return: Phases newest first: [{phase, label, since, until (None while current), days, exercises: [{name,
+             from, to, pct}] best first, strength_pct, verdict (up/down/steady/None), weight_from, weight_to,
+             weight_pct, relative_pct, noise_pct}]
+    """
+    today = clock.today()
+    labels = dict(PHASES)
+    with db.connect() as conn:
+        starts = [
+            (date.fromisoformat(r["date"]), r["phase"]) for r in conn.execute("SELECT date, phase FROM gym_phases ORDER BY date")
+        ]
+    if not starts:
+        return []
+    by_ex = _scored_exercises("1 = 1", ())
+    out = []
+    for i, (since, phase) in enumerate(starts):
+        until = starts[i + 1][0] - timedelta(days=1) if i + 1 < len(starts) else None
+        end = until or today
+        exs = []
+        for e in by_ex.values():
+            vals = [h["score"] for h in e["hist"] if h["score"] is not None and since.isoformat() <= h["date"] <= end.isoformat()]
+            if len(vals) < 2:
+                continue
+            n = min(PHASE_EDGE, len(vals) // 2)
+            a, b = _median(vals[:n]), _median(vals[-n:])
+            exs.append({"name": e["name"], "from": round(a, 1), "to": round(b, 1), "pct": _pct(a, b)})
+        exs.sort(key=lambda x: -x["pct"])
+        strength = round(sum(x["pct"] for x in exs) / len(exs), 1) if exs else None
+        weights = _weights(since, end)
+        w_from, w_to = (weights[0][1], weights[-1][1]) if len(weights) >= 2 else (None, None)
+        w_pct = _pct(w_from, w_to) if w_from else None
+        relative = (
+            round(((1 + strength / 100) / (1 + w_pct / 100) - 1) * 100, 1) if strength is not None and w_pct is not None else None
+        )
+        verdict = None if strength is None else "steady" if abs(strength) < NOISE_PCT else "up" if strength > 0 else "down"
+        out.append(
+            {
+                "phase": phase,
+                "label": labels.get(phase, phase),
+                "since": since.isoformat(),
+                "until": until.isoformat() if until else None,
+                "days": (end - since).days + 1,
+                "exercises": exs,
+                "strength_pct": strength,
+                "verdict": verdict,
+                "weight_from": w_from,
+                "weight_to": w_to,
+                "weight_pct": w_pct,
+                "relative_pct": relative,
+                "noise_pct": NOISE_PCT,
+            }
+        )
+    return out[::-1]
 
 
 def set_phase(phase: str) -> dict:
@@ -303,6 +402,136 @@ def _top(session: dict | None) -> float | None:
     return max((s["kg"] for s in session["sets"]), default=None) if session else None
 
 
+def e1rm(kg: float, reps: int | None) -> float | None:
+    """
+    Estimated one-rep max of one set: the weight you could lift once, judged from a heavier-rep set.
+
+    Brzycki up to 10 reps (the most accurate range in studies), Epley for 11-12 (the two agree at exactly 10),
+    and sets above 12 reps are counted as 12, since every formula gets unreliable there.
+
+    :param kg: Weight of the set
+    :param reps: Reps done, or None when not entered
+    :return: Estimated 1RM in kg, or None without reps or weight
+    """
+    if not reps or kg <= 0:
+        return None
+    if reps == 1:
+        return kg
+    if reps <= 10:
+        return kg * 36 / (37 - reps)
+    return kg * (1 + min(reps, 12) / 30)
+
+
+def score(sets: list[dict]) -> dict | None:
+    """
+    Progress score of one session: the best set's estimated 1RM, so 80 kg x 8 beats 85 kg x 5.
+
+    Sets without reps can't be estimated; a session with none falls back to its top weight (flagged).
+
+    :param sets: [{kg, reps}]
+    :return: {score: kg (unrounded; round for display), estimated: True if from reps}, or None (no sets, or bodyweight only)
+    """
+    est = [v for s in sets if (v := e1rm(s["kg"], s["reps"])) is not None]
+    if est:
+        return {"score": max(est), "estimated": True}
+    top = max((s["kg"] for s in sets), default=0)
+    return {"score": top, "estimated": False} if top > 0 else None
+
+
+def _median(values: list[float]) -> float:
+    """
+    Median of a non-empty list.
+
+    :param values: Numbers
+    :return: The middle value (mean of the two middle ones for an even count)
+    """
+    v = sorted(values)
+    mid = len(v) // 2
+    return v[mid] if len(v) % 2 else (v[mid - 1] + v[mid]) / 2
+
+
+def _smooth(values: list[float]) -> list[float]:
+    """
+    Exponentially weighted moving average, so one off day doesn't swing the trend line.
+
+    :param values: Scores, oldest first
+    :return: Smoothed values, same length
+    """
+    out: list[float] = []
+    for v in values:
+        out.append(round(v if not out else EWMA_ALPHA * v + (1 - EWMA_ALPHA) * out[-1], 1))
+    return out
+
+
+def _scored(sessions: list[dict]) -> list[dict]:
+    """
+    Sessions with their score, oldest first.
+
+    :param sessions: [{id, date, sets}] in any order
+    :return: [{date, sets: count, score (None for bodyweight-only), estimated}]
+    """
+    return [
+        {"date": s["date"], "sets": len(s["sets"]), **(score(s["sets"]) or {"score": None, "estimated": False})}
+        for s in sorted(sessions, key=lambda x: (x["date"], x["id"]))
+    ]
+
+
+def _period(hhmm: str) -> str:
+    """
+    Part of the day a time falls in. The gym closes at midnight, so anything from 20:00 on is night
+    (and a save after midnight is a late night too).
+
+    :param hhmm: 'HH:MM'
+    :return: morning, midday or night
+    """
+    if "07:00" <= hhmm < "12:00":
+        return "morning"
+    if "12:00" <= hhmm < "20:00":
+        return "midday"
+    return "night"
+
+
+def visits() -> dict:
+    """
+    How often you go to the gym, across all gyms: a visit is a day with at least one saved session.
+
+    A day's part of the day is taken from its last save. Sessions saved on another day (entered later for a past
+    date) say nothing about the time of the workout, so such days count as visits with an unknown time.
+
+    :return: {this_week, avg_per_week (complete weeks since the first visit, or None), weeks,
+              total, periods: [{key, label, hours, count}], unknown}
+    """
+    today = clock.today()
+    monday = today - timedelta(days=today.weekday())
+    with db.connect() as conn:
+        rows = conn.execute(
+            "SELECT date, MAX(CASE WHEN substr(created_at, 1, 10) = date THEN substr(created_at, 12, 5) END) last_save "
+            "FROM gym_sessions GROUP BY date ORDER BY date"
+        ).fetchall()
+    counts = {k: 0 for k, *_ in PERIODS}
+    unknown = 0
+    for r in rows:
+        if r["last_save"]:
+            counts[_period(r["last_save"])] += 1
+        else:
+            unknown += 1
+    this_week = sum(r["date"] >= monday.isoformat() for r in rows)
+    avg, weeks = None, 0
+    if rows:
+        first = date.fromisoformat(rows[0]["date"])
+        weeks = (monday - (first - timedelta(days=first.weekday()))).days // 7  # complete weeks before this one
+        if weeks:
+            avg = round((len(rows) - this_week) / weeks, 1)
+    return {
+        "this_week": this_week,
+        "avg_per_week": avg,
+        "weeks": weeks,
+        "total": len(rows),
+        "periods": [{"key": k, "label": label, "hours": hours, "count": counts[k]} for k, label, hours in PERIODS],
+        "unknown": unknown,
+    }
+
+
 def gym_view(gym_id: int) -> dict | None:
     """
     Everything the gym page shows for one gym: its sections, exercises, latest values and hints.
@@ -338,6 +567,14 @@ def gym_view(gym_id: int) -> dict | None:
             hist = sessions.get(e["id"], [])
             latest, prev = (hist + [None, None])[:2]
             delta = _top(latest) - _top(prev) if latest and prev and _top(latest) is not None and _top(prev) is not None else None
+            trend = [
+                {"date": h["date"], "kg": _top(h), **(score(h["sets"]) or {"score": None, "estimated": False})}
+                for h in reversed(hist[:TREND_POINTS])
+            ]
+            smooth = iter(_smooth([t["score"] for t in trend if t["score"] is not None]))
+            for t in trend:
+                t["smooth"] = next(smooth) if t["score"] is not None else None
+                t["score"] = round(t["score"], 1) if t["score"] is not None else None
             exs.append(
                 {
                     "id": e["id"],
@@ -346,7 +583,8 @@ def gym_view(gym_id: int) -> dict | None:
                     "previous": prev,
                     "delta_kg": delta,
                     "sessions": len(hist),
-                    "trend": [{"date": h["date"], "kg": _top(h)} for h in reversed(hist[:TREND_POINTS])],
+                    "score": trend[-1]["score"] if trend else None,
+                    "trend": trend,
                 }
             )
         st = stats.get(key)
@@ -378,51 +616,56 @@ def history(ex_id: int) -> list[dict]:
         return _sessions(conn, "e.id = ?", (ex_id,)).get(ex_id, [])
 
 
-def _top_at(hist: list[dict], day: date) -> float | None:
+def _score_at(hist: list[dict], day: date) -> float | None:
     """
-    Top weight of the latest session on or before a day.
+    Score of the latest session on or before a day.
 
-    :param hist: Sessions of one exercise, oldest first, each {date, top}
+    :param hist: Scored sessions of one exercise, oldest first, each {date, score}
     :param day: Cut-off day
-    :return: Top weight in kg, or None if there was no session yet
+    :return: Score in kg, or None if there was no session yet
     """
     val = None
     for h in hist:
         if h["date"] > day.isoformat():
             break
-        val = h["top"]
+        if h["score"] is not None:
+            val = h["score"]
     return val
+
+
+def _scored_exercises(where: str, params: tuple) -> dict[int, dict]:
+    """
+    Every matching exercise with its scored sessions.
+
+    :param where: SQL condition on gym_exercises (alias e)
+    :param params: Parameters for the condition
+    :return: {exercise_id: {muscle, name, hist: [{date, score, estimated, sets}] oldest first}}
+    """
+    with db.connect() as conn:
+        names = {r["id"]: r for r in conn.execute(f"SELECT e.id, e.muscle, e.name FROM gym_exercises e WHERE {where}", params)}
+        sessions = _sessions(conn, where, params)
+    return {i: {"muscle": names[i]["muscle"], "name": names[i]["name"], "hist": _scored(ss)} for i, ss in sessions.items()}
 
 
 def progress(gym_id: int | None = None, weeks: int = PROGRESS_WEEKS) -> dict:
     """
-    Did each muscle group improve over the last 1..`weeks` weeks?
+    Did each muscle group get stronger over the last 1..`weeks` weeks?
 
-    For every exercise, the current top weight (latest session) is compared with the top weight as it stood
-    N weeks ago; a muscle's change is the average over its exercises. Weekly sets cover the last `weeks`
-    calendar weeks. Exercises without a session before the cut-off are left out of that column.
+    For every exercise, the current score (latest session's best estimated 1RM, see score()) is compared with
+    the score as it stood N weeks ago; a muscle's change is the average over its exercises. Weekly sets cover the
+    last `weeks` calendar weeks. Exercises without a session before the cut-off are left out of that column.
 
     :param gym_id: Only this gym's exercises, or None for every gym
     :param weeks: How many weeks back
     :return: {weeks: [labels], muscles: [{key, label, emoji, change: [% or None], improved: [[n, of]],
-              weekly_sets: [n], best: {name, pct} or None}], overall: [% or None]}
+              weekly_sets: [n], best: {name, pct, from, to} or None}], overall: [% or None], noise_pct}
     """
     today = clock.today()
     monday = today - timedelta(days=today.weekday())
     week_starts = [monday - timedelta(weeks=i) for i in range(weeks - 1, -1, -1)]
     where = "e.archived = 0" + (" AND e.gym_id = ?" if gym_id is not None else "")
     params = (gym_id,) if gym_id is not None else ()
-    with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT e.id, e.muscle, e.name, s.date, MAX(st.kg) top, COUNT(st.idx) sets FROM gym_exercises e "
-            "JOIN gym_sessions s ON s.exercise_id = e.id JOIN gym_sets st ON st.session_id = s.id "
-            f"WHERE {where} GROUP BY s.id ORDER BY s.date, s.id",
-            params,
-        ).fetchall()
-    by_ex: dict[int, dict] = {}
-    for r in rows:
-        ex = by_ex.setdefault(r["id"], {"muscle": r["muscle"], "name": r["name"], "hist": []})
-        ex["hist"].append({"date": r["date"], "top": r["top"], "sets": r["sets"]})
+    by_ex = _scored_exercises(where, params)
     muscles, all_changes = [], [[] for _ in range(weeks)]
     for key, label in MUSCLES:
         exs = [e for e in by_ex.values() if e["muscle"] == key]
@@ -430,12 +673,12 @@ def progress(gym_id: int | None = None, weeks: int = PROGRESS_WEEKS) -> dict:
         for n in range(1, weeks + 1):
             pcts = []
             for e in exs:
-                now, then = _top_at(e["hist"], today), _top_at(e["hist"], today - timedelta(weeks=n))
+                now, then = _score_at(e["hist"], today), _score_at(e["hist"], today - timedelta(weeks=n))
                 if now is not None and then:
                     pct = (now - then) / then * 100
                     pcts.append(pct)
                     if n == weeks and (best is None or pct > best["pct"]):
-                        best = {"name": e["name"], "pct": round(pct, 1), "from": then, "to": now}
+                        best = {"name": e["name"], "pct": round(pct, 1), "from": round(then, 1), "to": round(now, 1)}
             change.append(round(sum(pcts) / len(pcts), 1) if pcts else None)
             improved.append([sum(p > 0 for p in pcts), len(pcts)])
             all_changes[n - 1] += pcts
@@ -459,12 +702,13 @@ def progress(gym_id: int | None = None, weeks: int = PROGRESS_WEEKS) -> dict:
         "week_starts": [w.isoformat() for w in week_starts],
         "muscles": muscles,
         "overall": [round(sum(c) / len(c), 1) if c else None for c in all_changes],
+        "noise_pct": NOISE_PCT,
     }
 
 
 def home_summary() -> dict:
     """
-    Gym numbers for the Home page: this week, last workout, stale muscles and 4-week progress (all gyms).
+    Gym numbers for the Home page: this week, visits, last workout, stale muscles and 4-week progress (all gyms).
 
     :return: Dictionary for the Home gym card
     """
@@ -490,5 +734,6 @@ def home_summary() -> dict:
         "days_since": (today - date.fromisoformat(last)).days if last else None,
         "has_exercises": has_exercises,
         "progress": prog,
+        "visits": visits(),
         "stale": stale,
     }

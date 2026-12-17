@@ -19,7 +19,9 @@ def test_sidebar_lists_every_page_and_home():
 
 
 def test_home_title():
-    assert "Welcome, I am GAPA, your personal <em>assistant</em>" in open("src/gapa/static/today.html").read()
+    html = open("src/gapa/static/today.html").read()
+    assert "Welcome, I am <em>GAPA</em>, your personal assistant" in html  # the orange highlight is on the name
+    assert 'src="/static/img/gapa-robot.webp"' in html
 
 
 @pytest.mark.parametrize(

@@ -81,6 +81,28 @@
   .sparkbars i { width: 9px; border-radius: 3px 3px 0 0; background: var(--accent); min-height: 2px; display: block; }
   .sparkbars i:last-child { background: var(--accent-2); }
   .prog .note { font-size: 12.5px; color: var(--muted); margin: 10px 2px 0; }
+  .visits { display: grid; grid-template-columns: repeat(2, minmax(0, 150px)) minmax(0, 1fr); gap: 10px; margin-bottom: 16px; }
+  @media (max-width: 640px) { .visits { grid-template-columns: 1fr 1fr; } .visits .daypart { grid-column: 1 / -1; } }
+  .kpi { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; background: var(--surface); }
+  .kpi small { display: block; color: var(--muted); font-size: 12px; }
+  .kpi b { font: 600 22px var(--mono); letter-spacing: -.02em; }
+  .daypart .stack { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--surface-2); margin: 8px 0 7px; }
+  .daypart .stack i { display: block; height: 100%; }
+  .daypart .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--muted); }
+  .daypart .legend b { font: 600 13px var(--mono); color: var(--text); }
+  .daypart .legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .pc.noise.up, .pc.noise.down { opacity: .7; background: var(--surface-2); }
+  .phases { margin-top: 18px; }
+  .phase-row { display: grid; grid-template-columns: 170px repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; padding: 12px 0; border-top: 1px solid var(--border); }
+  .phase-row:first-of-type { border-top: 0; }
+  @media (max-width: 760px) { .phase-row { grid-template-columns: 1fr 1fr; } .phase-row .who { grid-column: 1 / -1; } }
+  .phase-row .who b { font-size: 16px; display: block; }
+  .phase-row .who span { font: 12px var(--mono); color: var(--muted); }
+  .phase-row .kpi b { font-size: 18px; }
+  .phase-row .kpi b.up { color: var(--ok); } .phase-row .kpi b.down { color: var(--danger); } .phase-row .kpi b.steady { color: var(--muted); }
+  .phase-row details { grid-column: 1 / -1; font-size: 13px; }
+  .phase-row details summary { cursor: pointer; color: var(--muted); }
+  .phase-row details div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-family: var(--mono); }
 </style>
 </head>
 <body data-page="gym">
@@ -91,9 +113,18 @@
   <div class="gyms" id="gyms"></div>
   <div class="week" id="week"></div>
   <div id="sections"></div>
-  <section class="card prog"><h3>Progress per muscle group</h3><div class="table-wrap" id="prog"></div>
-    <p class="note">Change in top weight compared with 1–4 weeks ago, averaged over the exercises of this gym that have a session from back then.
-      "3/4 up" means three of four exercises got heavier. Bars: sets per week, this week in orange.</p></section>
+  <section class="card prog"><h3>Progress</h3>
+    <div class="visits" id="visits"></div>
+    <div class="table-wrap" id="prog"></div>
+    <p class="note">Strength is each exercise's <b>estimated 1-rep max</b> from its best set (Brzycki up to 10 reps, Epley for 11–12;
+      sets over 12 reps count as 12), so more reps at the same weight also count as progress. Sets saved without reps use their weight.
+      Cells show the change compared with 1–4 weeks ago, averaged over the exercises of this gym that have a session from back then;
+      "3/4 up" means three of four exercises got stronger. Changes within ±5% are faded: strength normally varies that much from day to day.
+      Bars: sets per week, this week in orange. Visits count every gym; a day's time is taken from its last save.</p></section>
+  <section class="card phases"><h3>Bulk &amp; cut results</h3><div id="phaseResults"></div>
+    <p class="note muted" style="font-size:12.5px;margin:10px 2px 0">For each phase, every exercise's level at the start and end is the median of its
+      first and last three sessions in the phase (all gyms). Body weight comes from your weekly check-ins. "Per kg body weight" is the fair
+      measure for a cut: the same lifts at a lower weight mean you got relatively stronger.</p></section>
 </main>
 </div>
 
@@ -152,19 +183,22 @@ function lastLine(ex) {
     const d = ex.delta_kg;
     delta = d > 0 ? ` <span class="up">(+${kgText(d)})</span>` : d < 0 ? ` <span class="down">(${kgText(d)})</span>` : ' (=)';
   }
-  return `last time: <b>${kgText(top)} kg</b>${delta} · ${ddmmyyyy(ex.latest.date)}`;
+  const est = ex.score != null && ex.trend.at(-1)?.estimated ? ` · <span title="Estimated 1-rep max of the best set">1RM ≈ ${Math.round(ex.score)}</span>` : '';
+  return `last time: <b>${kgText(top)} kg</b>${delta} · ${ddmmyyyy(ex.latest.date)}${est}`;
 }
 
 function spark(trend) {
-  const pts = trend.filter(t => t.kg != null);
+  const pts = trend.filter(t => t.score != null);
   if (pts.length < 2) return '';
   const W = 280, H = 70, p = 14;
-  const ys = pts.map(t => t.kg), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
-  const xy = pts.map((t, i) => [p + i * (W - 2 * p) / (pts.length - 1), H - p - (t.kg - lo) / span * (H - 2 * p)]);
-  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Top weight per session">
-    <polyline points="${xy.map(q => q.join(',')).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
-    ${xy.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3" fill="var(--accent-2)"><title>${ddmmyyyy(pts[i].date)}: ${kgText(pts[i].kg)} kg</title></circle>`).join('')}
-    <text x="2" y="10">${kgText(hi)} kg</text><text x="2" y="${H - 2}">${kgText(lo)} kg</text></svg>`;
+  const ys = pts.flatMap(t => [t.score, t.smooth]), lo = Math.min(...ys), hi = Math.max(...ys), span = hi - lo || 1;
+  const x = i => p + i * (W - 2 * p) / (pts.length - 1), y = v => H - p - (v - lo) / span * (H - 2 * p);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Estimated 1-rep max per session, with trend line">
+    <polyline points="${pts.map((t, i) => x(i) + ',' + y(t.smooth)).join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    ${pts.map((t, i) => `<circle cx="${x(i)}" cy="${y(t.score)}" r="3" fill="${t.estimated ? 'var(--accent-2)' : 'var(--card)'}" stroke="var(--accent-2)" stroke-width="1.5">
+      <title>${ddmmyyyy(t.date)}: ${t.estimated ? 'est. 1RM ' : 'top weight (no reps) '}${kgText(t.score)} kg · trend ${kgText(t.smooth)} kg</title></circle>`).join('')}
+    <text x="2" y="10">${kgText(hi)} kg</text><text x="2" y="${H - 2}">${kgText(lo)} kg</text></svg>
+    <div class="cap" style="font-size:11.5px;color:var(--muted)">Dots: estimated 1-rep max per session (hollow = no reps saved) · line: trend</div>`;
 }
 
 function exCard(ex) {
@@ -219,25 +253,60 @@ async function loadHistory(id) {
 const exById = id => view.muscles.flatMap(m => m.exercises).find(e => e.id === id);
 
 async function loadGym() {
-  const [v, p] = await Promise.all([api('GET', `/api/gym/gyms/${gymId}`), api('GET', `/api/gym/progress?gym_id=${gymId}`)]);
+  const [v, p, vis, ph] = await Promise.all([api('GET', `/api/gym/gyms/${gymId}`), api('GET', `/api/gym/progress?gym_id=${gymId}`),
+    api('GET', '/api/gym/visits'), api('GET', '/api/gym/phases')]);
   view = v;
   render();
   renderProgress(p);
+  renderVisits(vis);
+  renderPhaseResults(ph);
 }
 
+const PERIOD_COLORS = { morning: 'var(--accent-2)', midday: 'var(--accent)', night: 'color-mix(in srgb, var(--accent) 45%, var(--text))' };
+function renderVisits(v) {
+  const known = v.periods.reduce((a, p) => a + p.count, 0);
+  $('visits').innerHTML = `
+    <div class="kpi"><small>This week</small><b>${v.this_week}</b><small>visit${v.this_week === 1 ? '' : 's'}</small></div>
+    <div class="kpi"><small>Average / week</small><b>${v.avg_per_week ?? '–'}</b><small>${v.weeks ? `over ${v.weeks} week${v.weeks === 1 ? '' : 's'}` : 'from next week'}</small></div>
+    <div class="kpi daypart"><small>Time of day · ${v.total} visit${v.total === 1 ? '' : 's'} in total</small>
+      <div class="stack">${known ? v.periods.map(p => `<i style="width:${p.count / known * 100}%;background:${PERIOD_COLORS[p.key]}" title="${p.label}: ${p.count}"></i>`).join('') : ''}</div>
+      <div class="legend">${v.periods.map(p => `<span><span class="dot" style="background:${PERIOD_COLORS[p.key]}"></span>${p.label} <span class="mono">${p.hours}</span> <b>${p.count}</b>${known ? ` <span class="mono">${Math.round(p.count / known * 100)}%</span>` : ''}</span>`).join('')}
+        ${v.unknown ? `<span title="Sessions entered on a later day: the workout time isn't known">time unknown <b>${v.unknown}</b></span>` : ''}</div></div>`;
+}
+
+const signed = (v, unit = '%') => v == null ? '–' : (v > 0 ? '+' : '') + v.toFixed(1) + unit;
+function renderPhaseResults(list) {
+  if (!list.length) { $('phaseResults').innerHTML = '<div class="empty">Pick a phase (Cut, Bulk or Maintain) at the top of the page and its results show up here.</div>'; return; }
+  $('phaseResults').innerHTML = list.map(p => {
+    const verdict = { up: 'stronger', down: 'weaker', steady: 'about the same' }[p.verdict] ?? 'not enough sessions yet';
+    const cls = p.verdict ?? 'steady';
+    return `<div class="phase-row">
+      <div class="who"><b>${esc(p.label)}${p.until ? '' : ' <span class="chip" style="font-size:11px;padding:1px 7px">now</span>'}</b>
+        <span>${ddmmyyyy(p.since)} → ${p.until ? ddmmyyyy(p.until) : 'today'} · ${p.days} days</span></div>
+      <div class="kpi"><small>Strength</small><b class="${cls}">${signed(p.strength_pct)}</b><small>${verdict}${p.exercises.length ? ` · ${p.exercises.length} exercise${p.exercises.length === 1 ? '' : 's'}` : ''}</small></div>
+      <div class="kpi"><small>Body weight</small><b>${signed(p.weight_pct)}</b><small>${p.weight_from != null ? `${kgText(p.weight_from)} → ${kgText(p.weight_to)} kg` : 'needs 2 check-ins with weight'}</small></div>
+      <div class="kpi"><small>Strength per kg body weight</small><b class="${p.relative_pct == null ? '' : Math.abs(p.relative_pct) < p.noise_pct ? 'steady' : p.relative_pct > 0 ? 'up' : 'down'}">${signed(p.relative_pct)}</b><small>relative strength</small></div>
+      ${p.exercises.length ? `<details><summary>Per exercise (estimated 1-rep max, start → end)</summary>
+        ${p.exercises.map(x => `<div><span>${esc(x.name)}</span><span>${kgText(x.from)} → ${kgText(x.to)} kg <b class="${Math.abs(x.pct) < p.noise_pct ? '' : x.pct > 0 ? 'up' : 'down'}">${signed(x.pct)}</b></span></div>`).join('')}</details>` : ''}
+    </div>`;
+  }).join('');
+}
+
+let NOISE = 5;
 function pctCell(c, imp) {
   if (c == null) return '<span class="pc flat">–</span>';
-  const cls = c > 0.05 ? 'up' : c < -0.05 ? 'down' : 'flat';
-  return `<span class="pc ${cls}">${c > 0 ? '▲ +' : c < 0 ? '▼ ' : '= '}${Math.abs(c) < 0.05 ? '0' : c.toFixed(1)}%<small>${imp[0]}/${imp[1]} up</small></span>`;
+  const cls = (c > 0.05 ? 'up' : c < -0.05 ? 'down' : 'flat') + (Math.abs(c) < NOISE ? ' noise' : '');
+  return `<span class="pc ${cls}" title="${Math.abs(c) < NOISE ? 'Within normal day-to-day variation (±' + NOISE + '%)' : ''}">${c > 0 ? '▲ +' : c < 0 ? '▼ ' : '= '}${Math.abs(c) < 0.05 ? '0' : c.toFixed(1)}%<small>${imp[0]}/${imp[1]} up</small></span>`;
 }
 function renderProgress(p) {
+  NOISE = p.noise_pct;
   const rows = p.muscles.filter(m => m.weekly_sets.some(Boolean) || m.change.some(c => c != null));
   if (!rows.length) { $('prog').innerHTML = '<div class="empty">Save a few sessions and your progress shows up here.</div>'; return; }
   const max = Math.max(1, ...rows.flatMap(m => m.weekly_sets));
   $('prog').innerHTML = `<table><tr><th>Muscle</th>${p.weeks.map(w => `<th>vs ${w} ago</th>`).join('')}<th>Sets / week</th><th class="l">Best over ${p.weeks.length} weeks</th></tr>
     ${rows.map(m => `<tr><td>${m.emoji} ${m.label}</td>${m.change.map((c, i) => `<td>${pctCell(c, m.improved[i])}</td>`).join('')}
       <td><span class="sparkbars" title="${m.weekly_sets.join(' · ')} sets">${m.weekly_sets.map(n => `<i style="height:${Math.max(2, n / max * 30)}px"></i>`).join('')}</span></td>
-      <td class="l">${m.best ? `${esc(m.best.name)} <span class="muted mono">${kgText(m.best.from)}→${kgText(m.best.to)} kg</span>` : '<span class="muted">–</span>'}</td></tr>`).join('')}</table>`;
+      <td class="l">${m.best ? `${esc(m.best.name)} <span class="muted mono" title="Estimated 1-rep max">${kgText(m.best.from)}→${kgText(m.best.to)} kg 1RM</span>` : '<span class="muted">–</span>'}</td></tr>`).join('')}</table>`;
 }
 
 function renderPhase(p) {
@@ -262,7 +331,7 @@ document.addEventListener('click', async e => {
   if (!t) return;
   if (t.dataset.phase) {
     if (t.classList.contains('on')) return;
-    try { renderPhase(await api('PUT', '/api/gym/phase', { phase: t.dataset.phase })); }
+    try { renderPhase(await api('PUT', '/api/gym/phase', { phase: t.dataset.phase })); renderPhaseResults(await api('GET', '/api/gym/phases')); }
     catch (err) { alert('Could not change the phase: ' + err.message); }
     return;
   }

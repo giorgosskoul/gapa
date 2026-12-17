@@ -321,10 +321,31 @@ The page keeps unsaved values on the phone (`localStorage`), so a reload mid-wor
 Weekly sets and "not trained in 2 weeks" are counted across all gyms. Removing an exercise hides it
 but keeps its history.
 
-**Progress** (`gym.progress()`, `/api/gym/progress`): for every exercise, the current top weight
-(latest session) is compared with the top weight as it stood 1, 2, 3 and 4 weeks ago; a muscle
-group's change is the average over its exercises, shown with how many of them went up. Bodyweight
-exercises (0 kg) are left out. The Home page shows the 4-week change for every gym together.
+**Strength score** (`gym.e1rm()`, `gym.score()`): progress is measured as an **estimated 1-rep max**
+(e1RM), so reps count as well as weight (80 kg × 8 scores higher than 85 kg × 5). Per set: Brzycki,
+`kg × 36 / (37 − reps)`, up to 10 reps; Epley, `kg × (1 + reps / 30)`, for 11–12 (the two agree at 10);
+more than 12 reps count as 12, since every formula gets unreliable there (Reynolds et al. 2006; LeSuer
+et al. 1997). A session's score is its best set. Sets saved without reps fall back to the top weight
+(drawn as hollow dots); bodyweight exercises (0 kg) get no score. Strength varies about 4–5% from day
+to day (Grgic et al. 2020), so changes within ±5% (`NOISE_PCT`) are shown as "steady"/faded. The
+per-exercise chart shows the scores and an EWMA trend line (α = 0.3). Scores are computed when a page
+loads, from the stored sets: nothing new is stored.
+
+**Progress** (`gym.progress()`, `/api/gym/progress`): for every exercise, the current score
+(latest session) is compared with the score as it stood 1, 2, 3 and 4 weeks ago; a muscle
+group's change is the average over its exercises, shown with how many of them went up. The Home page
+shows the 4-week change for every gym together.
+
+**Visits** (`gym.visits()`, `/api/gym/visits`): a visit is a day with at least one saved session (all
+gyms). This week's count, the average over the complete weeks since the first visit, and the part of the
+day: morning 07–12, midday 12–20, night from 20:00 (and before 07:00), taken from the day's **last** save
+(`gym_sessions.created_at`). A session saved on another day than its date was entered later, so its
+time says nothing: such days count as "time unknown".
+
+**Phase results** (`gym.phase_summary()`, `/api/gym/phases`): for each phase, every exercise with at
+least two sessions in it is compared start vs end, using the median score of its first and last three
+sessions (fewer if it has under six), so one odd day doesn't decide. Body weight comes from the weekly
+check-ins of the weeks overlapping the phase; strength per kg of body weight is the fair measure for a cut.
 
 **Phase** (`gym_phases`, `/api/gym/phase`): a small Cut / Bulk / Maintain switch at the top of the
 page, the same for every gym. Each change adds a row with the day it started, so the history stays
@@ -387,7 +408,8 @@ Logs are written to `data/logs/server.log` and `data/logs/tick.log`.
 ### Demo data
 
 `uv run python scripts/seed_demo.py` builds a database with eight weeks of synthetic gym sessions
-(a push / pull / legs split with gradual progress, a declining biceps and legs skipped lately) and
+(a push / pull / legs split with gradual progress, a declining biceps and legs skipped lately, saved at
+varied times of day, a cut then a bulk, and weekly check-ins with body weight) and
 about ten weeks of expenses in `demo-data/` (git-ignored, fixed random seed, refuses the real
 `data/` folder). Run the app on it with
 `GAPA_DATA_DIR=demo-data uv run uvicorn gapa.app:app --port 8799`. Your real data is not touched.

@@ -64,7 +64,7 @@ The full server setup, step by step: [deploy/DEPLOY.md](deploy/DEPLOY.md).
 | 🏠 **Home** | Today at a glance: appointments, gym progress, this month's spending (with a quick way to add today's expenses), the latest AI digest, last week's check-in and your AI usage. |
 | 📅 **Calendar** | A normal calendar with reminders 1 day, 1 hour and 10 minutes before each appointment. |
 | 📝 **Check-in** | Once a week, rate your week (stress, happiness, energy…), log a few numbers and, if you like, write a diary entry. |
-| 🏋️ **Gym** | Log kg and reps per set, per gym and machine, with your last result next to each exercise and a table showing which muscle groups got stronger over the last 1–4 weeks. Made for the phone. |
+| 🏋️ **Gym** | Log kg and reps per set, per gym and machine, with your last result next to each exercise. Progress is an estimated 1-rep max, so extra reps count too; a table shows which muscle groups got stronger over the last 1–4 weeks, how often (and at what time of day) you go, and how each bulk or cut went next to your body weight. Made for the phone. |
 | 💶 **Expenses** | A month or week calendar of your spending by category, with budgets, charts, a comparison with the previous period and CSV export. The week view makes adding expenses quick. |
 | 📰 **AI digest** | A short, beginner-friendly summary of the week's AI news, with a glossary of new words. |
 | 📚 **AI papers** | Five much-discussed AI research papers a week, each explained in plain words. Finish one, take a short quiz, and the questions you got wrong come back a week later. |
